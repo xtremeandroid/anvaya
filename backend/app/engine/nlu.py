@@ -55,6 +55,9 @@ def classify(text: str, ctx: NLUContext) -> NLUResult:
     if gemini.available():
         try:
             data = gemini.generate_json(_prompt(text, ctx), NLUResult)
+            if isinstance(data, dict) and data.get("confidence") is None:
+                # LLM omitted confidence: borrow the keyword engine's, else a neutral pass
+                data["confidence"] = fallback.confidence if fallback.intent != "unclear" else 0.7
             result = NLUResult.model_validate(data)
         except (ProviderError, ValidationError, TypeError, ValueError) as e:
             log.info("NLU fallback to keywords: %s", e)

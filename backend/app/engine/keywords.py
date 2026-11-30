@@ -85,7 +85,7 @@ WELL_BAD = ["nahi", "nahin", "kam", "kharab", "bura", "buri", "problem", "taklee
 
 RED_FLAGS = {
     "chest_pain": ["seene mein dard", "seene me dard", "sine mein dard", "seena dard", "chhati mein dard", "chhati me dard",
-                   "chhaati", "chest pain", "chest", "chhatit dukh", "நெஞ்சு வலி", "நெஞ்சுவலி", "nenju vali", "dil mein dard"],
+                   "chhaati mein dard", "chest pain", "chest me dard", "chest mein dard", "chhatit dukh", "நெஞ்சு வலி", "நெஞ்சுவலி", "nenju vali", "dil mein dard"],
     "breathlessness": ["saans phool", "sans phool", "saans nahi", "saans lene", "saans ki takleef", "saans fool",
                        "breathless", "breathing", "can't breathe", "shwas", "dham lag", "மூச்சு வாங்கு", "மூச்சு விட",
                        "மூச்சு திணற", "moochu", "மூச்சுத்திணறல்"],
@@ -93,7 +93,9 @@ RED_FLAGS = {
                  "passed out", "bhovli", "மயக்கம்", "மயங்கி", "mayakkam"],
     "confusion": ["kuch samajh nahi aa raha", "samajh nahi aa raha", "kuch yaad nahi aa raha", "bhram", "confus",
                   "குழப்பம்", "kuzhappam"],
-    "blood_in_cough": ["khoon", "khansi mein khoon", "blood", "rakt", "ரத்தம்", "இரத்தம்", "raththam"],
+    "blood_in_cough": ["khansi mein khoon", "khansi me khoon", "khoon aaya", "khoon aa raha", "khoon nikla", "khoon nikal",
+                       "khoon ki ulti", "blood in cough", "coughing blood", "cough blood", "blood in my cough",
+                       "இருமலில் ரத்தம்", "ரத்தம் வருது", "ரத்தம் வந்தது", "raththam varudhu"],
 }
 SUGAR_WORDS = ["sugar", "shugar", "glucose", "sakhar", "சுகர்", "சர்க்கரை"]
 BP_WORDS = ["bp", "b p", "blood pressure", "pressure", "பிபி", "பிரஷர்"]
@@ -195,22 +197,39 @@ def detect_slot(text: str) -> str | None:
     return None
 
 
+READING_MIN = {"sugar": 30, "bp": 50}  # below this a number is a tablet count, not a reading
+
+
+def _reading_after(t: str, words, lang: str = "hi") -> float | None:
+    toks = t.split()
+    for i in range(len(toks)):
+        for w in words:
+            wt = w.split()
+            if toks[i:i + len(wt)] == wt:
+                window = " ".join(toks[i + len(wt): i + len(wt) + 5])
+                v = parse_number(window, lang)
+                if v is not None:
+                    return v
+    return None
+
+
 def reading_out_of_limits(text: str, value: float | None, limits: dict) -> str | None:
+    """Only a plausible number spoken right after 'sugar'/'BP' counts as a reading."""
     t = norm(text)
-    if value is None:
-        value = parse_number(t, "hi")
-    if value is None:
-        return None
     if _has(t, SUGAR_WORDS):
-        if value > limits.get("sugar_max", 250):
-            return "sugar_high"
-        if value < limits.get("sugar_min", 70):
-            return "sugar_low"
-    elif _has(t, BP_WORDS):
-        if value > limits.get("bp_sys_max", 160):
-            return "bp_high"
-        if value < limits.get("bp_sys_min", 90):
-            return "bp_low"
+        v = _reading_after(t, SUGAR_WORDS)
+        if v is not None and v >= READING_MIN["sugar"]:
+            if v > limits.get("sugar_max", 250):
+                return "sugar_high"
+            if v < limits.get("sugar_min", 70):
+                return "sugar_low"
+    if _has(t, BP_WORDS):
+        v = _reading_after(t, BP_WORDS)
+        if v is not None and v >= READING_MIN["bp"]:
+            if v > limits.get("bp_sys_max", 160):
+                return "bp_high"
+            if v < limits.get("bp_sys_min", 90):
+                return "bp_low"
     return None
 
 

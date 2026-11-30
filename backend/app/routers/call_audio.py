@@ -16,12 +16,12 @@ def _hints(db, call) -> list[str]:
     return [w for w in dict.fromkeys(words) if w]
 
 
-async def resolve_text(db, call, audio, text, stt_provider, event):
+def resolve_text(db, call, audio, text, stt_provider, event):
     if event != "speech":
         return None, None, 1.0
     if audio is None:
         return text or "", stt_provider or "browser", 1.0
-    wav = await audio.read()
+    wav = audio.file.read()
     try:
         d = os.path.join(settings.audio_dir, str(call.id))
         os.makedirs(d, exist_ok=True)

@@ -28,6 +28,7 @@ export default function CallPage({ params }: { params: { id: string } }) {
   const [error, setError] = useState<string | null>(null);
   const voice = useRef<VoiceIO | null>(null);
   const active = useRef(false);
+  const gen = useRef(0); // each call gets a generation; stale loops exit
   const callId = useRef<number | null>(null);
   const serverStt = useRef(true);
   const bottom = useRef<HTMLDivElement>(null);
@@ -61,21 +62,23 @@ export default function CallPage({ params }: { params: { id: string } }) {
 
   const loop = useCallback(async (first: Turn) => {
     const v = voice.current!;
+    const myGen = gen.current;
+    const alive = () => active.current && gen.current === myGen;
     const lang = first.language;
     let turn: Turn = first;
-    while (active.current) {
+    while (alive()) {
       setCurrent(turn);
       setLines((l) => [...l, { speaker: "anvaya", text: turn.line, text_en: turn.line_en, provider: turn.tts_provider }]);
       setMode("speaking");
       const { bargedIn } = await v.play(turn.audio_b64, turn.line, lang);
-      if (!active.current) return;
+      if (!alive()) return;
       if (turn.ended) { setPhase("ended"); active.current = false; return; }
       setMode("listening");
       let next: Turn | null = null;
       try {
         if (serverStt.current) {
           const r = await v.listen();
-          if (!active.current) return;
+          if (!alive()) return;
           setMode("thinking");
           if (r.kind === "speech") {
             try {
@@ -92,13 +95,14 @@ export default function CallPage({ params }: { params: { id: string } }) {
           if (bargedIn) v.cancelListen();
           setMode("listening");
           const r = await recognizeOnce(lang);
-          if (!active.current) return;
+          if (!alive()) return;
           setMode("thinking");
           next = r.kind === "speech"
             ? await sendTurn(callId.current!, { text: r.text, sttProvider: "browser" })
             : await sendTurn(callId.current!, { event: "silence" });
         }
       } catch (e) {
+        if (!alive()) return;
         setError("Connection problem — please try again.");
         active.current = false;
         setPhase("ended");
@@ -127,6 +131,7 @@ export default function CallPage({ params }: { params: { id: string } }) {
     try {
       const { call_id, turn } = await fn();
       callId.current = call_id;
+      gen.current += 1;
       active.current = true;
       setPhase("in_call");
       loop(turn);
@@ -138,6 +143,7 @@ export default function CallPage({ params }: { params: { id: string } }) {
 
   const hangUp = async () => {
     active.current = false;
+    gen.current += 1;
     voice.current?.stopPlayback();
     voice.current?.cancelListen();
     if (callId.current) await endCall(callId.current).catch(() => {});

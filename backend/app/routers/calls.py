@@ -104,14 +104,15 @@ def end(cid: int, db: Session = Depends(get_db)):
 
 
 @router.post("/calls/{cid}/turn", response_model=TurnOut)
-async def turn(cid: int, audio: UploadFile | None = File(None), text: str | None = Form(None),
+def turn(cid: int, audio: UploadFile | None = File(None), text: str | None = Form(None),
                stt_provider: str | None = Form(None), event: str = Form("speech"),
                db: Session = Depends(get_db)):
     c = _call(db, cid)
     if c.status != "in_progress":
         raise HTTPException(409, "call not in progress")
     from app.routers import call_audio
-    patient_text, provider, conf = await call_audio.resolve_text(db, c, audio, text, stt_provider, event)
+    # sync def: FastAPI runs it in a worker thread, so slow STT/LLM/TTS never blocks dashboard polling
+    patient_text, provider, conf = call_audio.resolve_text(db, c, audio, text, stt_provider, event)
     t = CallEngine(db, c).handle(patient_text, event=event, confidence=conf)
     t.patient_text, t.stt_provider = patient_text, provider
     return finalize(t)

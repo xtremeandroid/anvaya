@@ -28,7 +28,7 @@ def _get_client(timeout: float):
     return _client, types, types.HttpOptions(timeout=int(timeout * 1000))
 
 
-def generate_json(prompt: str, schema: type[BaseModel], timeout: float = 8.0) -> dict:
+def generate_json(prompt: str, schema: type[BaseModel], timeout: float = 12.0) -> dict:
     if not available():
         raise ProviderError("gemini unavailable")
     try:
@@ -47,7 +47,7 @@ def generate_json(prompt: str, schema: type[BaseModel], timeout: float = 8.0) ->
         raise ProviderError(str(e)) from e
 
 
-def generate_text(prompt: str, timeout: float = 8.0) -> str:
+def generate_text(prompt: str, timeout: float = 12.0) -> str:
     if not available():
         raise ProviderError("gemini unavailable")
     try:

@@ -73,27 +73,33 @@ export class VoiceIO {
     this.onFrame?.(rms);
   }
 
-  /** Play Anvaya's line. Resolves when finished or when the patient barges in. */
+  /** Play Anvaya's line. Resolves exactly once: when finished, or when the patient barges in.
+   *  Barge-in only for server audio: browser speechSynthesis bypasses echo cancellation, so the
+   *  mic would hear Anvaya herself. */
   play(audioB64: string | null, text: string, lang: string): Promise<{ bargedIn: boolean }> {
     this.bargedIn = false;
     this.speaking = true;
     let above = 0;
+    let settled = false;
     return new Promise((resolve) => {
-      const done = () => {
-        this.speaking = false;
-        this.onFrame = null;
-        resolve({ bargedIn: this.bargedIn });
-      };
-      this.onFrame = (rms) => {
+      const handler = (rms: number) => {
         if (rms > this.threshold()) above += FRAME_MS; else above = 0;
         if (above >= BARGE_MS && !this.bargedIn) {
           this.bargedIn = true;
           this.startRecording();
-          this.stopPlayback();
           done();
+          this.stopPlayback();
         }
       };
+      const done = () => {
+        if (settled) return; // late onerror/onend/AbortError after barge-in must not touch listen()
+        settled = true;
+        this.speaking = false;
+        if (this.onFrame === handler) this.onFrame = null;
+        resolve({ bargedIn: this.bargedIn });
+      };
       if (audioB64) {
+        this.onFrame = handler;
         const a = new Audio("data:audio/wav;base64," + audioB64);
         this.audioEl = a;
         a.onended = done;
@@ -102,14 +108,16 @@ export class VoiceIO {
       } else if ("speechSynthesis" in window) {
         const u = new SpeechSynthesisUtterance(text);
         u.lang = BCP47[lang] || "hi-IN";
-        const v = speechSynthesis.getVoices().find((x) => x.lang === u.lang) ||
-          speechSynthesis.getVoices().find((x) => x.lang.startsWith(lang));
+        const voices = speechSynthesis.getVoices();
+        const v = voices.find((x) => x.lang === u.lang) || voices.find((x) => x.lang.startsWith(lang));
         if (v) u.voice = v;
         u.rate = 0.92;
         u.onend = done;
         u.onerror = done;
         speechSynthesis.cancel();
         speechSynthesis.speak(u);
+        // Safety net: some voices never fire onend
+        setTimeout(done, Math.max(4000, text.length * 120));
       } else done();
     });
   }

@@ -7,6 +7,10 @@ State (call.state):
   answers: {med_id: {"status", "reason", "symptom"}}
   pending_number: int|None, symptom_id: int|None
 """
+import copy
+
+from sqlalchemy.orm.attributes import flag_modified
+
 from app import clock
 from app.engine import keywords as kw
 from app.engine import nlu
@@ -32,7 +36,7 @@ class CallEngine:
         self.call = call
         self.patient: Patient = db.get(Patient, call.patient_id)
         self.lang = self.patient.language
-        self.state = dict(call.state or {})
+        self.state = copy.deepcopy(call.state or {})
         self._prefix: list[tuple[str, str]] = []
 
     # ------------------------------------------------------------------ public
@@ -323,7 +327,8 @@ class CallEngine:
         self._prefix = []
         line, line_en = " ".join(p[0] for p in parts), " ".join(p[1] for p in parts)
         self._log("anvaya", line, line_en)
-        self.call.state = dict(self.state)
+        self.call.state = copy.deepcopy(self.state)
+        flag_modified(self.call, "state")
         self.db.commit()
         return TurnOut(call_id=self.call.id, line=line, line_en=line_en, step=self.state["cur"]["step"],
                        listen=not ended, ended=ended, language=self.lang, outcome=self.call.outcome)
@@ -388,3 +393,4 @@ class CallEngine:
         tr = list(self.call.transcript or [])
         tr.append({"speaker": speaker, "text": text, "text_en": text_en, "ts": clock.now().isoformat(), "provider": provider})
         self.call.transcript = tr
+        flag_modified(self.call, "transcript")
