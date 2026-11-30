@@ -22,6 +22,7 @@ class NLUCore(BaseModel):
     wellbeing_ok: bool | None = None
     evidence: str | None = None  # patient's exact words for an emergency symptom (verified against the sentence)
     extra: str | None = None    # English note of anything said beyond answering the question
+    extra_topic: Literal["symptom", "pain", "medicine", "sleep", "food", "mood", "health_other", "not_health"] | None = None
     ack: str | None = None      # one short sentence reflecting what they said (free-text steps only)
     ack_en: str | None = None
 

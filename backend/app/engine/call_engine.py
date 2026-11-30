@@ -96,7 +96,8 @@ class CallEngine:
         if cur["step"] in FREE_TEXT_STEPS:
             return  # there, the remark IS the answer and its handler records it
         syms = [s for s in r.symptoms if s not in RED_FLAG_NAMES]
-        if not (r.extra or syms):
+        health_extra = r.extra and r.extra_topic and r.extra_topic != "not_health"
+        if not (health_extra or syms):
             return  # nothing health-related beyond the answer (unrelated chit-chat is ignored)
         note = r.extra or r.translation_en or text
         self._symptom(syms[0] if syms else "note", "concern", text, note)

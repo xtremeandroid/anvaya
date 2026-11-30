@@ -63,9 +63,11 @@ def _ack_rule(ctx: NLUContext) -> str:
     extra = ("- extra: ONLY if the patient said something health-related BEYOND answering the question (a symptom, pain, "
              "medicine, sleep, food, mood or a health worry), a short English note of just that part. Anything unrelated "
              "to health (family news, TV, weather, gossip) is NOT extra: null. If the whole answer is unrelated to "
-             "health, intent off_topic.\n")
+             "health, intent off_topic.\n"
+             "- extra_topic: if extra is set, pick ONE: symptom, pain, medicine, sleep, food, mood, health_other — or "
+             "not_health for family news, weather, TV, visitors, money, gossip.\n")
     if ctx.expect not in ACK_EXPECT:
-        return extra + (f"- ack: ONLY if extra is set: one short warm sentence acknowledging that extra part, in "
+        return extra + (f"- ack: ONLY if extra_topic is a health topic (not not_health): one short warm sentence acknowledging that extra part, in "
                         f"{ACK_SCRIPT.get(ctx.language, ACK_SCRIPT['hi'])}; same rules as a kind woman speaking to an elder "
                         "with 'aap' (never beta/beti): max 12 words, no question, no advice or reassurance, no medicine, "
                         "dose, number, test, doctor or disease; may say she will tell their family. Otherwise null. "

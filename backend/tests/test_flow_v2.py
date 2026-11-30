@@ -171,3 +171,24 @@ def test_prompt_limits_extra_to_health():
     from app.schemas import NLUContext
     p = nlu._prompt("haan le li, pota aa raha hai", NLUContext(language="hi", expect="dose"))
     assert "health" in p.split("- extra:")[1].split("\n")[0].lower()
+
+
+def test_extra_marked_not_health_is_ignored(db, kamla, monkeypatch):
+    """nano filled `extra` for grandson/rain news 7/10 times; only a health topic (or a symptom) is noted."""
+    c, e, _ = start(db, kamla)
+    e.handle("haan bolo")
+    monkeypatch.setattr(nlu, "classify", lambda text, ctx: NLUResult(
+        intent="taken", status="taken", medicine_id=ctx.current_medicine_id, confidence=0.9,
+        extra="grandson will come next week", extra_topic="not_health", ack="Achha, pota aa raha hai."))
+    t = e.handle("haan le li, aur pota bhi aa raha hai")
+    assert t.line.startswith("Raat ko neend") and db.query(Alert).filter_by(call_id=c.id).count() == 0
+
+
+def test_extra_with_a_health_topic_is_noted(db, kamla, monkeypatch):
+    c, e, _ = start(db, kamla)
+    e.handle("haan bolo")
+    monkeypatch.setattr(nlu, "classify", lambda text, ctx: NLUResult(
+        intent="taken", status="taken", medicine_id=ctx.current_medicine_id, confidence=0.9,
+        extra="feels low since husband passed", extra_topic="mood"))
+    e.handle("haan le li, par mann udaas rehta hai")
+    assert db.query(Alert).filter_by(call_id=c.id, type="concern").count() == 1
