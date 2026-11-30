@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from app.config import settings
 from app.engine import keywords as kw
 from app.providers import ProviderError, gemini, llm
-from app.schemas import NLUContext, NLUResult
+from app.schemas import NLUContext, NLUCore, NLUResult
 
 log = logging.getLogger("anvaya.nlu")
 
@@ -19,7 +19,7 @@ EXPECT_HELP = {
              "correction (changes an earlier answer about a medicine; set medicine_id and status) | concern | off_topic | unclear. "
              "status: taken | missed | partial | pending | unclear."),
     "reason": "Patient explains why a dose was missed. intent: reason. reason: forgot | side_effect | ran_out | felt_fine | other. Put side-effect symptoms in symptoms (English, snake_case e.g. dizziness, nausea).",
-    "since": "Patient says since when a symptom started. intent: reason. Put the duration text in translation_en.",
+    "since": "Patient says since when a symptom started. intent: reason. Put the duration in short English in extra (e.g. '2 days').",
     "wellbeing": "Patient describes sleep/appetite/energy. intent: wellbeing. wellbeing_ok: true if fine, false otherwise. Add symptoms if any.",
     "number": "Patient says a count of tablets. intent: number, value = the number. If they say they don't know / can't count / will check later, intent dont_know. If you can't tell, intent unclear.",
     "concern": "Patient describes a health concern. intent: concern (or no if they have nothing more to say). List symptoms in English snake_case.",
@@ -47,7 +47,6 @@ Rules:
 - Emergency symptoms are chest_pain, breathlessness, fainting, confusion, blood_in_cough: include one ONLY if the patient
   described it, and put the exact words they used for it in evidence (copied from their sentence).
 - value: any number spoken (tablet count, sugar or BP reading), as a number.
-- translation_en: faithful English translation of what the patient said.
 {_ack_rule(ctx)}Patient said: "{text}"
 """
 
@@ -67,17 +66,18 @@ def _ack_rule(ctx: NLUContext) -> str:
                         f"{ACK_SCRIPT.get(ctx.language, ACK_SCRIPT['hi'])}; same rules as a kind woman speaking to an elder "
                         "with 'aap' (never beta/beti): max 12 words, no question, no advice or reassurance, no medicine, "
                         "dose, number, test, doctor or disease; may say she will tell their family. Otherwise null. "
-                        "ack_en: its English translation.\n")
+                        "\n")
     return extra + (f"- ack: what Anvaya (a kind woman; use feminine verb forms) says back first, in {ACK_SCRIPT.get(ctx.language, ACK_SCRIPT['hi'])} "
             "ONE short warm sentence, max 12 words: reflect what they said and add a little empathy "
             "(e.g. 'Achha, aaj bhookh kam lagi, samajh sakti hoon.' or 'Yeh sunke bura laga.'). Speak to an elder "
             "respectfully with 'aap' — never call them beta/beti, even if they call you that. "
             "It must NOT ask a question, give any advice or reassurance, mention any medicine, dose, number, test, doctor "
             "or disease. It may say she will tell their family. If they only said they are fine, ack is null. "
-            "ack_en: its English translation.\n")
+            "\n")
 
 
 
+LIVE_SCHEMA_FIELDS = list(NLUCore.model_fields)  # no translations during the call: they're filled in afterwards
 UNDERSTOOD = 0.6  # below this, ask the next model before giving up
 
 
@@ -129,7 +129,7 @@ def _understand(text: str, ctx: NLUContext) -> NLUResult | None:
                 kw_ = {"model": model} if model else {}
                 # Gemini's API rejects deadlines under 10 s
                 timeout = settings.nlu_timeout_s if name == "openai" else 10.0
-                data = llm.module(name).generate_json(prompt, NLUResult, timeout=timeout, **kw_)
+                data = llm.module(name).generate_json(prompt, NLUCore, timeout=timeout, **kw_)
                 if isinstance(data, dict) and data.get("confidence") is None:
                     data["confidence"] = 0.7
                 r = NLUResult.model_validate(data)

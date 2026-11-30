@@ -31,7 +31,7 @@ def safe_ack(text: str | None, lang: str, medicine_names: list[str] = ()) -> str
     t = (text or "").strip()
     if not t or len(t) > MAX_CHARS or len(t.split()) > MAX_WORDS:
         return None
-    if "?" in t or re.search(r"\d", t):
+    if "?" in t or _bad_number(t):
         return None
     if lang == "ta" and not TAMIL.search(t):
         return None
@@ -58,3 +58,15 @@ def _hit(low: str, word: str) -> bool:
 
 # "Achha beti, ..." addresses the elder as a child; "aapki beti ko bata dungi" (their daughter) is fine.
 ADDRESS_BETI = re.compile(r"(?<![a-z])beti(?![a-z])(?!\s+ko)")
+
+
+TIME_UNIT = r"(ghant\w*|din\w*|haft\w*|mahin\w*|saal|minat\w*|minute\w*|hours?|days?|weeks?|months?|years?|" \
+            r"divas|aathavd\w*|vars\w*|மணி\w*|நாள்\w*|வாரம்\w*)"
+
+
+def _bad_number(t: str) -> bool:
+    """A number may only echo a duration the patient gave ("sirf 4 ghante", "2 din se"); never a count or dose."""
+    for m in re.finditer(r"\d+", t):
+        if not re.match(r"\s*" + TIME_UNIT + r"(?![a-z])", t[m.end():].lower()):
+            return True
+    return False

@@ -8,6 +8,8 @@ export type ListenResult = { kind: "speech"; wav: Blob; ms: number; score: numbe
 const FRAME_MS = 50;
 const START_MS = 150;        // speech must last this long to count
 const END_MS = 900;          // trailing quiet that ends an utterance (elders pause; <800 cuts them off)
+const END_FAST_MS = 600;     // ...but when Silero is sure the speech is over, answer sooner
+const SURE_DONE = 0.1;       // Silero score this low (after real speech) = clearly finished, not a pause
 const SILENCE_MS = 8000;     // nobody spoke
 const MAX_UTTER_MS = 15000;  // hard cap; never-ending sound = noisy room
 const BARGE_MS = 400;        // real speech needed to interrupt Anvaya (noise never does)
@@ -211,7 +213,8 @@ export class VoiceIO {
         // talking stopped: room went quiet, or Silero says speech ended while noise carries on
         const stopped = !loud || (this.vadReady && this.peak >= SPEECH_VERIFY && this.prob < SPEECH_OFF);
         quiet = stopped ? quiet + FRAME_MS : 0;
-        if (quiet >= END_MS) {
+        const endMs = this.vadReady && this.peak >= SPEECH_VERIFY && this.prob < SURE_DONE ? END_FAST_MS : END_MS;
+        if (quiet >= endMs) {
           vadLog(this.isSpeech() ? "send" : "drop-blip", { peak: this.peak, prob: this.prob, utter, ready: this.vadReady });
           if (this.isSpeech()) finish({ kind: "speech", wav: this.encodeWav(), ms: utter - quiet, score: this.vadReady ? this.peak : -1 });
           else drop(); // cough / knock / click: ignore, keep listening

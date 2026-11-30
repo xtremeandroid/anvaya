@@ -127,3 +127,30 @@ def test_vague_bad_sleep_answer_gets_one_follow_up(db, kamla):
     e.handle("haan bolo"); e.handle("haan le li")
     t = e.handle("neend nahi aayi")
     assert "Kya hua" in t.line
+
+
+@pytest.mark.parametrize("answer,expect_in", [
+    ("neend nahi aayi raat bhar, bahut pareshaan rahi", "neend"),
+])
+def test_fallback_acknowledgement_is_specific_not_generic(db, kamla, monkeypatch, answer, expect_in):
+    c, e, _ = start(db, kamla)
+    e.handle("haan bolo"); e.handle("haan le li")
+    monkeypatch.setattr(nlu, "classify", lambda text, ctx: NLUResult(
+        intent="wellbeing", wellbeing_ok=False, confidence=0.9, symptoms=["poor_sleep"], ack=None))
+    t = e.handle(answer)
+    assert t.line.lower().startswith("achha, neend") and "Ji, samajh gayi" not in t.line
+
+
+def test_forgot_reason_gets_a_specific_acknowledgement(db, kamla):
+    c, e, _ = start(db, kamla, slot="morning")
+    e.handle("haan bolo"); e.handle("haan le li"); e.handle("nahi li")
+    t = e.handle("bhool gayi")
+    assert "bhool" in t.line.lower() and "Thyroxine" in t.line
+
+
+def test_live_understanding_does_not_ask_for_translations():
+    from app.engine import nlu as n
+    from app.schemas import NLUContext
+    p = n._prompt("bhool gayi", NLUContext(language="hi", expect="reason"))
+    assert "translation_en" not in p and "ack_en" not in p
+    assert "translation_en" not in str(n.LIVE_SCHEMA_FIELDS)

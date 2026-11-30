@@ -153,14 +153,14 @@ class CallEngine:
             self.state["queue"] = [q for q in self.state["queue"] if not (q["step"] == "stock" and q["med"] == m.id)]
             self._say("ran_out_ok")
             return self._next()
-        self._ack(r)
+        self._ack(r, fallback=f"ack_{reason}" if f"ack_{reason}" in T.LINES["hi"] else "noted")
         return self._next()
 
     def _on_since(self, text, r: NLUResult):
         sid = self.state.get("symptom_id")
         if sid:
             s = self.db.get(Symptom, sid)
-            s.since = r.translation_en or text
+            s.since = r.extra or r.translation_en or text
         return self._next()
 
     def _on_wellbeing_sleep(self, text, r):
@@ -176,9 +176,7 @@ class CallEngine:
             if len(text.split()) <= VAGUE_WORDS:
                 # "kharab thi": one gentle follow-up. A detailed answer is never asked again.
                 self.state["queue"].insert(0, {"step": "wellbeing_followup", "med": None})
-                self._ack(r, fallback=None)
-            else:
-                self._ack(r)
+            self._ack(r, fallback=f"ack_{default_name}")
         return self._next()
 
     def _on_wellbeing_followup(self, text, r: NLUResult):

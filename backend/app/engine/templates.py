@@ -37,6 +37,11 @@ LINES: dict[str, dict[str, tuple[str, str]]] = {
         "reask": ("Maaf kijiye, theek se sunai nahi diya.", "Sorry, I didn't catch that."),
         "say_yes_no": ("Bas haan ya na bol dijiye.", "Just yes or no is fine."),
         "noted": ("Ji, samajh gayi.", "I understand."),
+        "ack_poor_sleep": ("Achha, neend theek se nahi hui, samajh sakti hoon.", "I see, you didn't sleep well."),
+        "ack_low_appetite": ("Achha, bhookh kam lag rahi hai, samajh sakti hoon.", "I see, your appetite is low."),
+        "ack_forgot": ("Achha, bhool gaye the, koi baat nahi.", "I see, you forgot. That's alright."),
+        "ack_side_effect": ("Achha, isse takleef hoti hai, samajh sakti hoon.", "I see, it troubles you."),
+        "ack_felt_fine": ("Achha, tabiyat theek lag rahi thi.", "I see, you were feeling fine."),
     },
     "ta": {
         "greeting_outbound": ("வணக்கம் {honorific}, நான் அன்வயா. {slot_word} மாத்திரை நேரம் ஆச்சு. இரண்டு நிமிஷம் பேசலாமா?",
@@ -73,6 +78,11 @@ LINES: dict[str, dict[str, tuple[str, str]]] = {
         "reask": ("மன்னிச்சுக்கோங்க, சரியா கேக்கலை.", "Sorry, I didn't catch that."),
         "say_yes_no": ("ஆமா இல்லை மட்டும் சொல்லுங்க.", "Just say yes or no."),
         "noted": ("சரிங்க, புரிஞ்சுது.", "I understand."),
+        "ack_poor_sleep": ("சரி, தூக்கம் சரியா வரலை, புரியுது.", "I see, you didn't sleep well."),
+        "ack_low_appetite": ("சரி, பசி கம்மியா இருக்கு, புரியுது.", "I see, your appetite is low."),
+        "ack_forgot": ("சரி, மறந்துட்டீங்க, பரவாயில்லை.", "I see, you forgot. That's alright."),
+        "ack_side_effect": ("சரி, அது ஒத்துக்கலை, புரியுது.", "I see, it troubles you."),
+        "ack_felt_fine": ("சரி, நல்லா இருக்குன்னு தோணுச்சு.", "I see, you were feeling fine."),
     },
     "mr": {
         "greeting_outbound": ("Namaskar {honorific}, mi Anvaya. {slot_word} aushadhachi vel jhali. Don minute bolaycha?",
@@ -107,6 +117,11 @@ LINES: dict[str, dict[str, tuple[str, str]]] = {
         "reask": ("Maaf kara, nit aikla nahi.", "Sorry, I didn't catch that."),
         "say_yes_no": ("Fakta ho kiva nahi sanga.", "Just say yes or no."),
         "noted": ("Bara, samajla.", "I understand."),
+        "ack_poor_sleep": ("Bara, jhop nit nahi jhali, samajla.", "I see, you didn't sleep well."),
+        "ack_low_appetite": ("Bara, bhook kami aahe, samajla.", "I see, your appetite is low."),
+        "ack_forgot": ("Bara, visarlat, harkat nahi.", "I see, you forgot. That's alright."),
+        "ack_side_effect": ("Bara, tyane tras hoto, samajla.", "I see, it troubles you."),
+        "ack_felt_fine": ("Bara, bara vatat hota.", "I see, you were feeling fine."),
     },
     "en": {
         "greeting_outbound": ("Namaste {honorific}, I'm Anvaya. It's time for your {slot_word} medicines. Can we talk for two minutes?",
@@ -141,6 +156,11 @@ LINES: dict[str, dict[str, tuple[str, str]]] = {
         "reask": ("Sorry, I didn't catch that.", "Sorry, could you say that again?"),
         "say_yes_no": ("Just say yes or no.", "Just say yes or no."),
         "noted": ("I see, thank you for telling me.", "I understand."),
+        "ack_poor_sleep": ("I see, you didn't sleep well.", "I see, you didn't sleep well."),
+        "ack_low_appetite": ("I see, your appetite is low.", "I see, your appetite is low."),
+        "ack_forgot": ("I see, you forgot. That's alright.", "I see, you forgot. That's alright."),
+        "ack_side_effect": ("I see, it troubles you.", "I see, it troubles you."),
+        "ack_felt_fine": ("I see, you were feeling fine.", "I see, you were feeling fine."),
     },
 }
 

@@ -10,7 +10,8 @@ Reason = Literal["forgot", "side_effect", "ran_out", "felt_fine", "other"]
 Expect = Literal["yes_no", "dose", "reason", "since", "wellbeing", "number", "confirm", "concern"]
 
 
-class NLUResult(BaseModel):
+class NLUCore(BaseModel):
+    """What the LLM returns during a call (kept small: fewer output tokens = faster turns)."""
     intent: Intent
     medicine_id: int | None = None
     status: Status | None = None
@@ -19,10 +20,15 @@ class NLUResult(BaseModel):
     value: float | None = None
     confidence: float = 0.0
     wellbeing_ok: bool | None = None
-    translation_en: str | None = None
     evidence: str | None = None  # patient's exact words for an emergency symptom (verified against the sentence)
     extra: str | None = None    # English note of anything said beyond answering the question
     ack: str | None = None      # one short sentence reflecting what they said (free-text steps only)
+    ack_en: str | None = None
+
+
+class NLUResult(NLUCore):
+    """NLUCore + English fields. During a call these stay empty; translate_later fills quotes afterwards."""
+    translation_en: str | None = None
     ack_en: str | None = None
 
 

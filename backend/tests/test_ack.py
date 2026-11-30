@@ -28,7 +28,7 @@ def test_accepts_warm_reflective_hindi(text):
     ("Aaram kijiye, sab theek ho jayega.", "advice / promise"),
     ("Doctor se zaroor milna.", "sends to doctor"),
     ("Aapki sugar badh gayi hogi.", "diagnosis"),
-    ("2 din se aisa hai, samajh gayi.", "number"),
+    ("Achha, 2 goliyan kam hain.", "number that isn't a duration"),
     ("अच्छा, समझ गई।", "wrong script for hi (Devanagari)"),
     ("Achha " * 20, "too long"),
     ("", "empty"),
@@ -103,3 +103,10 @@ def test_innocent_words_are_not_blocked(text):
 
 def test_calling_the_elder_beti_is_blocked():
     assert safe_ack("Achha beti, samajh gayi.", "hi", MEDS) is None
+
+
+def test_durations_the_patient_gave_are_fine_but_doses_are_not():
+    assert safe_ack("Achha, aaj aapki neend bekaar rahi, sirf 4 ghante.", "hi", MEDS)
+    assert safe_ack("Achha, 2 din se aisa hai.", "hi", MEDS)
+    assert safe_ack("Achha, 2 goli bachi hain.", "hi", MEDS) is None
+    assert safe_ack("Achha, 500 mg.", "hi", MEDS) is None
