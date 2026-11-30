@@ -22,7 +22,8 @@ class Patient(Base):
         JSON, default=lambda: {"sugar_max": 250, "sugar_min": 70, "bp_sys_max": 160, "bp_sys_min": 90}
     )
     caregivers: Mapped[list["Caregiver"]] = relationship(back_populates="patient", cascade="all, delete-orphan")
-    medicines: Mapped[list["Medicine"]] = relationship(back_populates="patient", cascade="all, delete-orphan")
+    medicines: Mapped[list["Medicine"]] = relationship(back_populates="patient", cascade="all, delete-orphan",
+                                                     order_by="Medicine.id")
 
 
 class Caregiver(Base):

@@ -64,6 +64,13 @@ template in the patient's language, so it can never diagnose, change a dose or t
 Call script: greeting → each medicine due now (name + look) → reason if missed (→ "since when?" for side effects)
 → sleep → appetite (one follow-up only if not fine) → stock count when under 5 days left (number read back) → summary read-back → "next call at 8 pm".
 
+**Scheduled calls.** Each patient has a morning and evening call time (editable). At that time the patient's
+phone rings by itself (no cron: the schedule is evaluated whenever the phone or dashboard polls). An unanswered
+ring times out after 2 minutes → retry at +15, then +30 minutes → after 3 misses the family is alerted. The
+dashboard shows each patient's **Treatment** (medicines, dose, purpose, when, how they look), the **doctor's
+instructions** from the last visit, and the **next call**. Medicines, conditions, instructions, call times and
+sugar/BP alert limits are edited under **Schedule & medicines**.
+
 Safety and failure handling built in:
 - **Red flags** (chest pain, breathlessness, fainting, confusion, blood in cough, or a spoken sugar/BP reading outside caregiver limits): fixed safety line, "call 108", instant URGENT alert, call ends.
 - **Low confidence (< 0.6)**: asks once more, more simply ("Sirf haan ya na boliye"); still unclear → saved as *unclear* and the family is told. Never guesses.
