@@ -74,6 +74,8 @@ class CallEngine:
             self._apply_correction(r.medicine_id, r.status, kw.detect_slot(text) or self.call.slot)
             return self._ask()
         self._note_extra(text, r, cur)
+        if r.intent == "off_topic" and cur["step"] in ("greeting_inbound", "anything_else"):
+            return self._not_health()
         if r.intent == "off_topic" and cur["step"] not in FREE_TEXT_STEPS:
             if self.state.get("reask", 0) >= 1:   # second time off track: move on, never loop
                 return self._low_confidence(text)
@@ -94,8 +96,8 @@ class CallEngine:
         if cur["step"] in FREE_TEXT_STEPS:
             return  # there, the remark IS the answer and its handler records it
         syms = [s for s in r.symptoms if s not in RED_FLAG_NAMES]
-        if not (r.extra or syms or r.intent == "off_topic"):
-            return
+        if not (r.extra or syms):
+            return  # nothing health-related beyond the answer (unrelated chit-chat is ignored)
         note = r.extra or r.translation_en or text
         self._symptom(syms[0] if syms else "note", "concern", text, note)
         self._alert("normal", "concern", f"Patient mentioned: \"{note}\"")
@@ -217,6 +219,10 @@ class CallEngine:
 
     def _on_greeting_inbound(self, text, r: NLUResult):
         return self._concern(text, r)
+
+    def _not_health(self) -> TurnOut:
+        """Patient called about something unrelated to health: don't record or alert, gently steer back."""
+        return self._emit("health_only")
 
     def _on_anything_else(self, text, r: NLUResult):
         if r.intent == "no":

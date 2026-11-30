@@ -70,15 +70,15 @@ def test_side_remark_is_noted_acknowledged_and_call_moves_on(db, kamla, monkeypa
     assert db.query(Alert).filter_by(call_id=c.id, type="concern").count() == 1
 
 
-def test_off_topic_is_noted_then_question_asked_once_more(db, kamla, monkeypatch):
+def test_unrelated_chit_chat_is_ignored_and_question_asked_again(db, kamla, monkeypatch):
+    """'My grandson is visiting next week' is not health: nothing saved, no family alert, no ack — just re-ask."""
     c, e, _ = start(db, kamla)
     e.handle("haan bolo")
-    monkeypatch.setattr(nlu, "classify", lambda text, ctx: NLUResult(
-        intent="off_topic", confidence=0.9, extra="Grandson is visiting next week.",
-        ack="Achha, pota aa raha hai, yeh toh khushi ki baat hai."))
+    monkeypatch.setattr(nlu, "classify", lambda text, ctx: NLUResult(intent="off_topic", confidence=0.9))
     t = e.handle("agle hafte mera pota aa raha hai")
-    assert t.line.startswith("Achha, pota aa raha hai") and "Metformin, safed gol goli" in t.line
-    assert db.query(Symptom).filter_by(call_id=c.id, kind="concern").count() == 1
+    assert t.line == "Metformin, safed gol goli — li ya nahi?"
+    assert db.query(Symptom).filter_by(call_id=c.id).count() == 0
+    assert db.query(Alert).filter_by(call_id=c.id).count() == 0
 
 
 def test_side_remark_without_llm_still_noted_with_fixed_line(db, kamla):
@@ -154,3 +154,20 @@ def test_live_understanding_does_not_ask_for_translations():
     p = n._prompt("bhool gayi", NLUContext(language="hi", expect="reason"))
     assert "translation_en" not in p and "ack_en" not in p
     assert "translation_en" not in str(n.LIVE_SCHEMA_FIELDS)
+
+
+
+def test_inbound_call_about_something_unrelated_is_redirected_not_recorded(db, kamla, monkeypatch):
+    c = Call(patient_id=kamla.id, direction="inbound", slot=None, status="ringing", attempt=1, state={}, transcript=[])
+    db.add(c); db.commit()
+    e = CallEngine(db, c); e.start()
+    monkeypatch.setattr(nlu, "classify", lambda text, ctx: NLUResult(intent="off_topic", confidence=0.9))
+    t = e.handle("mera TV kharab ho gaya hai")
+    assert "sehat" in t.line and not t.ended
+    assert db.query(Alert).filter_by(call_id=c.id).count() == 0
+
+
+def test_prompt_limits_extra_to_health():
+    from app.schemas import NLUContext
+    p = nlu._prompt("haan le li, pota aa raha hai", NLUContext(language="hi", expect="dose"))
+    assert "health" in p.split("- extra:")[1].split("\n")[0].lower()

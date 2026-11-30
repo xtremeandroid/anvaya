@@ -60,8 +60,10 @@ ACK_SCRIPT = {"hi": "Roman-script Hindi (Hinglish), e.g. 'Achha, aaj bhookh kam 
 
 
 def _ack_rule(ctx: NLUContext) -> str:
-    extra = ("- extra: if the patient said anything BEYOND answering the question (a health complaint, worry, request, "
-             "news), a short English note of just that part; otherwise null.\n")
+    extra = ("- extra: ONLY if the patient said something health-related BEYOND answering the question (a symptom, pain, "
+             "medicine, sleep, food, mood or a health worry), a short English note of just that part. Anything unrelated "
+             "to health (family news, TV, weather, gossip) is NOT extra: null. If the whole answer is unrelated to "
+             "health, intent off_topic.\n")
     if ctx.expect not in ACK_EXPECT:
         return extra + (f"- ack: ONLY if extra is set: one short warm sentence acknowledging that extra part, in "
                         f"{ACK_SCRIPT.get(ctx.language, ACK_SCRIPT['hi'])}; same rules as a kind woman speaking to an elder "
