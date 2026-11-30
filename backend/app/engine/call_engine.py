@@ -173,6 +173,12 @@ class CallEngine:
         return self._wellbeing(text, r, "low_appetite")
 
     def _wellbeing(self, text, r: NLUResult, default_name: str):
+        other = [x for x in r.symptoms if x not in RED_FLAG_NAMES]
+        if r.wellbeing_ok is not False and other:
+            # "Theek, par aaj pet mein dard hai": fine overall, but a symptom is still worth noting
+            self._symptom(other[0], "wellbeing", text, r.translation_en)
+            self._ack(r, fallback="noted")
+            return self._next()
         if r.wellbeing_ok is False:
             name = next((s for s in r.symptoms if s not in RED_FLAG_NAMES), None) or default_name
             self._symptom(name, "wellbeing", text, r.translation_en)

@@ -99,7 +99,28 @@ export default function CallPage({ params }: { params: { id: string } }) {
           setMode("thinking");
           if (r.kind === "speech") {
             try {
-              next = await ackThen(sendTurn(callId.current!, { audio: r.wav, speechScore: r.score }), r.ms);
+              // Keep listening while Anvaya prepares her reply: if the patient was only pausing and carries
+              // on, drop that reply and send the whole sentence again (the server undoes the first half).
+              let rr = r;
+              let amend = false;
+              for (;;) {
+                const sent = sendTurn(callId.current!, { audio: rr.wav, speechScore: rr.score, amend });
+                sent.catch(() => {});
+                const watch = v.watchResume();
+                const replyP = ackThen(sent, rr.ms);
+                replyP.catch(() => {});
+                const out = await Promise.race([replyP.then((t) => ({ t })), watch.resumed.then(() => ({ t: null as Turn | null }))]);
+                if (!watch.didResume()) { watch.stop(); next = out.t; break; }
+                v.stopPlayback();
+                setMode("listening");
+                const more = await v.listen();
+                if (!alive()) return;
+                await sent.catch(() => null);   // the first half must be on the server before we amend it
+                setMode("thinking");
+                if (more.kind !== "speech") { next = await replyP; break; }
+                rr = more;
+                amend = true;
+              }
             } catch (e: any) {
               if (e?.status === 424 && browserSttAvailable()) serverStt.current = false; // re-listen with browser STT
               else throw e;

@@ -11,7 +11,7 @@ from app.models import Call, Patient
 from app.schemas import TurnOut
 from app.engine import templates as T
 from app.providers import speech
-from app.services import retries, scheduler, translate_later
+from app.services import retries, scheduler, translate_later, undo
 
 router = APIRouter()
 
@@ -127,12 +127,16 @@ def end(cid: int, db: Session = Depends(get_db)):
     return call_dict(c)
 
 
-
 @router.post("/calls/{cid}/turn", response_model=TurnOut)
 def turn(cid: int, audio: UploadFile | None = File(None), text: str | None = Form(None),
                stt_provider: str | None = Form(None), event: str = Form("speech"),
-               speech_score: float | None = Form(None), db: Session = Depends(get_db)):
+               speech_score: float | None = Form(None), amend: bool = Form(False),
+               db: Session = Depends(get_db)):
     c = _call(db, cid)
+    if amend:
+        # The patient kept talking after a pause: this audio is their WHOLE sentence. Revert what the
+        # first half did (it may even have ended the call) before handling the full sentence.
+        undo.undo_last(db, c)
     if c.status != "in_progress":
         raise HTTPException(409, "call not in progress")
     from app.routers import call_audio
@@ -145,7 +149,9 @@ def turn(cid: int, audio: UploadFile | None = File(None), text: str | None = For
         p = db.get(Patient, c.patient_id)
         return TurnOut(call_id=c.id, line="", line_en="", step=((c.state or {}).get("cur") or {}).get("step", ""), listen=True,
                        ended=False, language=p.language, stt_provider=provider)
+    journal = undo.TurnJournal(db, c)
     t = CallEngine(db, c).handle(patient_text, event=event, confidence=conf)
+    journal.finish()
     if patient_text:
         translate_later.schedule(c.id)
     t.patient_text, t.stt_provider = patient_text, provider

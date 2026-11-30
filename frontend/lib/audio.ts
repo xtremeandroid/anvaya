@@ -9,6 +9,7 @@ const FRAME_MS = 50;
 const START_MS = 150;        // speech must last this long to count
 const END_MS = 1500;         // trailing quiet that ends a turn: long enough for an elder's mid-sentence pause
 const SILENCE_MS = 8000;     // nobody spoke
+const RESUME_MS = 300;       // talking again this long (confirmed speech) while Anvaya prepares = same sentence
 const MAX_UTTER_MS = 60000;  // a long answer is fine; only endless non-speech sound counts as a noisy room
 const BARGE_MS = 400;        // real speech needed to interrupt Anvaya (noise never does)
 // Loudness finds the sound; Silero decides whether it was speech. Silero needs a little context,
@@ -45,7 +46,8 @@ export class VoiceIO {
   private vadReady = false;
   private prob = 0; // latest Silero speech probability (0..1)
   private peak = 0; // highest probability since the current sound started (updated every Silero frame)
-  private loudRun = 0; // ms the mic has been continuously loud, tracked even while not listening
+  private loudRun = 0;
+  private lastUtter: Float32Array[] = []; // audio of the last finished sentence, kept to join a continuation // ms the mic has been continuously loud, tracked even while not listening
   level = 0;
 
   async init() {
@@ -225,6 +227,34 @@ export class VoiceIO {
     });
   }
 
+  /** While Anvaya prepares her reply, keep listening. If the patient carries on talking, start recording
+   *  again ON TOP of their last sentence and resolve, so the caller can drop the reply and send it whole. */
+  watchResume(): { resumed: Promise<void>; didResume: () => boolean; stop: () => void } {
+    let above = 0;
+    let done = false;
+    this.peak = 0;
+    let resolveFn: () => void = () => {};
+    const resumed = new Promise<void>((res) => { resolveFn = res; });
+    const handler = (rms: number) => {
+      if (rms > this.threshold()) above += FRAME_MS; else { above = 0; this.peak = 0; }
+      if (above >= RESUME_MS && this.isSpeech()) {
+        done = true;
+        this.chunks = [...this.lastUtter, ...this.preroll];
+        this.preroll = [];
+        this.recording = true;
+        if (this.onFrame === handler) this.onFrame = null;
+        vadLog("resume", { peak: this.peak });
+        resolveFn();
+      }
+    };
+    this.onFrame = handler;
+    return {
+      resumed,
+      didResume: () => done,
+      stop: () => { if (this.onFrame === handler) this.onFrame = null; },
+    };
+  }
+
   cancelListen() { this.onFrame = null; this.recording = false; }
 
   private encodeWav(): Blob {
@@ -232,6 +262,7 @@ export class VoiceIO {
     const pcm = new Float32Array(total);
     let o = 0;
     for (const c of this.chunks) { pcm.set(c, o); o += c.length; }
+    this.lastUtter = this.chunks;
     this.chunks = [];
     const ratio = this.ctx.sampleRate / 16000;
     const outLen = Math.floor(pcm.length / ratio);
