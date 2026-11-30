@@ -1,0 +1,49 @@
+"""Pre-generate Anvaya's most common lines per patient so calls don't wait on TTS."""
+import logging
+import threading
+
+from app.db import SessionLocal
+from app.engine import templates as T
+from app.models import Patient
+from app.providers import speech
+
+log = logging.getLogger("anvaya.warmup")
+
+
+def lines_for(p: Patient) -> list[str]:
+    lang = p.language
+    cg = p.caregivers[0] if p.caregivers else None
+    rel = cg.relation if cg and cg.relation in ("son", "daughter") else "other"
+    common = {"relation_word": T.RELATION_WORD[lang][rel], "relation_en": T.RELATION_WORD["en"][rel]}
+    out = []
+    for slot in ("morning", "evening"):
+        out.append(T.line(lang, "greeting_outbound", honorific=p.honorific, slot_word=T.SLOT_WORD[lang][slot], **common)[0])
+    out.append(T.line(lang, "greeting_inbound", honorific=p.honorific, **common)[0])
+    for m in p.medicines:
+        if m.active:
+            out.append(T.line(lang, "ask_dose", brand=m.brand, look=m.look(lang), **common)[0])
+            out.append(T.line(lang, "ask_dose_simple", brand=m.brand, **common)[0])
+            out.append(T.line(lang, "ask_stock", brand=m.brand, **common)[0])
+    for key in ("ask_reason", "ask_since", "ask_sleep", "ask_appetite", "wellbeing_followup", "red_flag",
+                "anything_else", "concern_recorded", "bye_later", "bye_silence", "ask_which_wrong"):
+        out.append(T.line(lang, key, **common)[0])
+    for slot in ("morning", "evening"):
+        words, _ = T.time_words(lang, slot, (p.call_times or {}).get(slot, "08:00"))
+        out.append(T.line(lang, "close_next", next_time=words, **common)[0])
+    return out
+
+
+def _run():
+    try:
+        with SessionLocal() as db:
+            for p in db.query(Patient).all():
+                for text in lines_for(p):
+                    speech.tts(text, p.language)
+        log.info("TTS warm-up done")
+    except Exception as e:  # noqa: BLE001
+        log.warning("TTS warm-up failed: %s", e)
+
+
+def start() -> None:
+    if speech.tts_provider() != "browser":
+        threading.Thread(target=_run, daemon=True).start()

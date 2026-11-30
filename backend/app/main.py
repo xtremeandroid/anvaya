@@ -14,6 +14,8 @@ async def lifespan(app: FastAPI):
     from app.seed import seed
     with SessionLocal() as db:
         seed(db)
+    from app.services import warmup
+    warmup.start()
     yield
 
 

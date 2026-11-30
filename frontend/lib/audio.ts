@@ -139,7 +139,9 @@ export class VoiceIO {
       let waited = 0, above = 0, quiet = 0, utter = 0;
       let inSpeech = this.recording; // barge-in carried over
       if (!inSpeech) { this.preroll = []; }
-      const finish = (r: ListenResult) => { this.onFrame = null; this.recording = false; resolve(r); };
+      const w = window as unknown as { __anvayaListening?: boolean };
+      w.__anvayaListening = true; // test hook: E2E waits on this before "speaking"
+      const finish = (r: ListenResult) => { w.__anvayaListening = false; this.onFrame = null; this.recording = false; resolve(r); };
       this.onFrame = (rms) => {
         const loud = rms > this.threshold();
         if (!inSpeech) {

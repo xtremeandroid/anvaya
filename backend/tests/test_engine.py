@@ -142,3 +142,12 @@ def test_pending_schedules_recheck(db, kamla):
     run(db, call, ["haan bolo", "abhi leta hoon"])
     assert event(db, med(db, kamla, "Metformin")).status == "pending"
     assert db.query(Call).filter_by(patient_id=kamla.id, status="scheduled").count() == 1
+
+
+def test_warmup_lines_match_engine_output(db, kamla):
+    """Warm-up must produce exactly the strings the engine speaks, or the cache never hits."""
+    from app.services.warmup import lines_for
+    call = new_call(db, kamla)
+    turns = run(db, call, ["haan bolo", "haan le li", "nahi li"])
+    warm = set(lines_for(kamla))
+    assert turns[0].line in warm and turns[1].line in warm and turns[3].line in warm
