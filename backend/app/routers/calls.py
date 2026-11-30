@@ -9,7 +9,7 @@ from app.models import Call, Patient
 from app.schemas import TurnOut
 from app.engine import templates as T
 from app.providers import speech
-from app.services import retries, scheduler
+from app.services import retries, scheduler, translate_later
 
 router = APIRouter()
 
@@ -129,6 +129,8 @@ def turn(cid: int, audio: UploadFile | None = File(None), text: str | None = For
     # sync def: FastAPI runs it in a worker thread, so slow STT/LLM/TTS never blocks dashboard polling
     patient_text, provider, conf = call_audio.resolve_text(db, c, audio, text, stt_provider, event)
     t = CallEngine(db, c).handle(patient_text, event=event, confidence=conf)
+    if patient_text:
+        translate_later.schedule(c.id)
     t.patient_text, t.stt_provider = patient_text, provider
     return finalize(t)
 

@@ -44,11 +44,13 @@ def test_F1_F7_hindi_happy_path(api, patients, start):
 
 def test_F3_pending_schedules_recheck(api, patients, start):
     k = patients["Kamla Sharma"]
-    before = len([x for x in api.get(f"/patients/{k['id']}/calls").json() if x["status"] == "scheduled"])
     c = start(k["id"])
     c.run("haan bolo", "abhi leta hoon")
-    after = len([x for x in api.get(f"/patients/{k['id']}/calls").json() if x["status"] == "scheduled"])
-    assert after == before + 1
+    # Look for this call's recheck specifically: around call times the real scheduler also
+    # creates/retries slot calls, so counting all scheduled calls is time-of-day flaky.
+    newer = [x for x in api.get(f"/patients/{k['id']}/calls").json()
+             if x["status"] == "scheduled" and x["id"] > c.id and x["slot"] == "morning"]
+    assert len(newer) == 1
     assert "bees minute" in c.turns[-1]["line"]
 
 

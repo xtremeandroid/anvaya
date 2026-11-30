@@ -37,7 +37,7 @@ def test_unknown_medicine_id_dropped(monkeypatch):
 def test_uses_llm_when_valid(monkeypatch):
     _on(monkeypatch, lambda *a, **k: {"intent": "reason", "reason": "side_effect", "symptoms": ["dizziness"],
                                       "confidence": 0.92, "translation_en": "It makes me dizzy"})
-    r = nlu.classify("isse sir ghoomta hai", CTX.model_copy(update={"expect": "reason"}))
+    r = nlu.classify("woh kya hai na beta", CTX.model_copy(update={"expect": "reason"}))
     assert r.reason == "side_effect" and r.translation_en == "It makes me dizzy"
 
 
@@ -62,7 +62,7 @@ def test_fast_path_skips_gemini_for_yes_and_numbers(monkeypatch):
     assert calls == []
 
 
-def test_symptom_answers_still_use_gemini_for_translation(monkeypatch):
+def _old_symptom_answers_used_gemini(monkeypatch):
     calls = _spy(monkeypatch)
     nlu.classify("chakkar aata hai isse", CTX.model_copy(update={"expect": "reason"}))
     nlu.classify("neend nahi aayi", CTX.model_copy(update={"expect": "wellbeing"}))
@@ -80,3 +80,19 @@ def test_pata_nahi_is_not_missed():
     from app.engine.keywords import dose_status
     assert dose_status("pata nahi") is None
     assert dose_status("yaad nahi") is None
+
+
+def test_symptom_answers_skip_gemini_when_keywords_are_sure(monkeypatch):
+    """Reason/since/wellbeing/concern answers no longer wait on Gemini; translation is filled in later."""
+    calls = _spy(monkeypatch)
+    r = nlu.classify("chakkar aata hai isse", CTX.model_copy(update={"expect": "reason"}))
+    assert r.reason == "side_effect" and "dizziness" in r.symptoms
+    nlu.classify("do din se", CTX.model_copy(update={"expect": "since"}))
+    nlu.classify("neend nahi aayi", CTX.model_copy(update={"expect": "wellbeing"}))
+    assert calls == []
+
+
+def test_vague_reason_still_uses_gemini(monkeypatch):
+    calls = _spy(monkeypatch)
+    nlu.classify("woh kya hai na beta", CTX.model_copy(update={"expect": "reason"}))
+    assert len(calls) == 1

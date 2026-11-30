@@ -49,6 +49,10 @@ Patient said: "{text}"
 
 FAST_EXPECT = {"yes_no", "dose", "number", "confirm"}
 FAST_MAX_WORDS = 6
+# Free-text answers: keywords decide the next question; translation is filled in later (translate_later).
+LATER_EXPECT = {"reason", "since", "wellbeing", "concern"}
+LATER_MIN_CONF = 0.8
+LATER_MAX_WORDS = 12
 
 
 def _fast_ok(text: str, ctx: NLUContext, r: NLUResult) -> bool:
@@ -56,6 +60,9 @@ def _fast_ok(text: str, ctx: NLUContext, r: NLUResult) -> bool:
 
     Gemini costs 2-7 s per turn; a clear "haan le li" doesn't need it. Anything with a symptom,
     a concern or a long/ambiguous sentence still goes to the LLM (it also supplies the translation)."""
+    words = len(kw.norm(text).split())
+    if ctx.expect in LATER_EXPECT:
+        return r.intent != "unclear" and r.confidence >= LATER_MIN_CONF and words <= LATER_MAX_WORDS
     if r.confidence < 0.85 or r.intent in ("unclear", "concern") or r.symptoms:
         return False
     if len(kw.norm(text).split()) > FAST_MAX_WORDS:
