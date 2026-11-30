@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.db import SessionLocal, init_db
-from app.routers import alerts, calls, health, patients
+from app.routers import alerts, calls, health, patients, reports
 
 
 @asynccontextmanager
@@ -26,3 +26,4 @@ app.include_router(health.router)
 app.include_router(patients.router)
 app.include_router(alerts.router)
 app.include_router(calls.router)
+app.include_router(reports.router)

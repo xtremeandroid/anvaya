@@ -108,23 +108,23 @@ def seed(db) -> None:
         db.add(Symptom(patient_id=kamla.id, name="dizziness", kind="side_effect", since="2 din se",
                        quote="Chakkar aata hai isse", quote_en="It makes me dizzy",
                        created_at=_dt(d, "08:02")))
-    db.add(Symptom(patient_id=kamla.id, name="poor sleep", kind="wellbeing",
+    db.add(Symptom(patient_id=kamla.id, name="poor_sleep", kind="wellbeing",
                    quote="Neend theek se nahi aayi", quote_en="I didn't sleep well",
                    created_at=_dt(today - timedelta(days=2), "08:03")))
-    db.add(Symptom(patient_id=kamla.id, name="poor sleep", kind="wellbeing",
+    db.add(Symptom(patient_id=kamla.id, name="poor_sleep", kind="wellbeing",
                    quote="Raat bhar karvat badalti rahi", quote_en="I kept tossing and turning all night",
                    created_at=_dt(today - timedelta(days=5), "08:03")))
     db.add(Symptom(patient_id=kamla.id, name="concern", kind="concern",
                    quote="BP wali goli se sir ghoomta hai, doctor se poochna hai",
                    quote_en="The BP tablet makes my head spin, I want to ask the doctor",
                    created_at=_dt(today - timedelta(days=2), "17:40")))
-    db.add(Symptom(patient_id=lakshmi.id, name="knee pain", kind="concern",
+    db.add(Symptom(patient_id=lakshmi.id, name="knee_pain", kind="concern",
                    quote="முட்டி வலி அதிகமா இருக்கு", quote_en="My knee pain is worse",
                    created_at=_dt(today - timedelta(days=5), "11:10")))
     db.add(Symptom(patient_id=lakshmi.id, name="breathlessness", kind="concern",
                    quote="மூச்சு வாங்குது", quote_en="I'm short of breath",
                    created_at=_dt(red_flag_day, "20:02")))
-    db.add(Symptom(patient_id=lakshmi.id, name="low appetite", kind="wellbeing",
+    db.add(Symptom(patient_id=lakshmi.id, name="low_appetite", kind="wellbeing",
                    quote="பசி இல்லை", quote_en="No appetite",
                    created_at=_dt(today - timedelta(days=4), "08:33")))
 
