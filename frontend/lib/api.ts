@@ -1,0 +1,91 @@
+export const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
+export type Turn = {
+  call_id: number; line: string; line_en: string; step: string; listen: boolean; ended: boolean;
+  language: string; audio_b64: string | null; tts_provider: string | null;
+  patient_text: string | null; stt_provider: string | null; outcome: string | null;
+};
+export type Medicine = {
+  id: number; brand: string; generic: string; purpose: string; dose: string; look_hi: string; look_ta: string;
+  look_mr: string; look_en: string; times: string[]; stock: number; aliases: string[]; active: boolean;
+};
+export type Forecast = { medicine_id: number; brand: string; stock: number; days_left: number; runs_out_on: string | null; low: boolean };
+export type TodayItem = { medicine_id: number; brand: string; slot: string; status: string; reason: string | null };
+export type Patient = {
+  id: number; name: string; honorific: string; language: string; city: string; age: number; phone: string;
+  conditions: string[]; call_times: Record<string, string>; limits: Record<string, number>;
+  caregivers: { id: number; name: string; relation: string; city: string }[];
+  medicines: Medicine[]; forecast: Forecast[]; today: TodayItem[]; unacked_alerts: number;
+};
+export type Alert = {
+  id: number; patient_id: number; patient_name: string | null; call_id: number | null; priority: "red" | "high" | "normal";
+  type: string; message: string; created_at: string; acknowledged_at: string | null;
+};
+export type CallRow = {
+  id: number; direction: string; slot: string | null; status: string; attempt: number; scheduled_at: string | null;
+  started_at: string | null; ended_at: string | null; outcome: string | null;
+  transcript: { speaker: string; text: string; text_en: string | null }[];
+};
+export type TimelineDay = { date: string; symptoms: { name: string; kind: string; quote: string | null; quote_en: string | null }[]; doses: Record<string, number> };
+export type Providers = { stt: string[]; tts: string; nlu: string };
+
+async function j<T>(path: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(API + path, { cache: "no-store", ...init });
+  if (!r.ok) {
+    const err = new Error(`${r.status}`) as Error & { status?: number; detail?: string };
+    err.status = r.status;
+    try { err.detail = (await r.json()).detail; } catch {}
+    throw err;
+  }
+  return r.json();
+}
+const post = <T,>(path: string, body?: unknown) =>
+  j<T>(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+const patch = <T,>(path: string, body: unknown) =>
+  j<T>(path, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+export const getPatients = () => j<Patient[]>("/patients");
+export const getPatient = (id: number) => j<Patient>(`/patients/${id}`);
+export const patchPatient = (id: number, body: Partial<Pick<Patient, "call_times" | "limits" | "language">>) => patch<Patient>(`/patients/${id}`, body);
+export const getProviders = () => j<Providers>("/health/providers");
+export const startCall = (patientId: number, direction: "outbound" | "inbound") =>
+  post<{ call_id: number; turn: Turn }>("/calls", { patient_id: patientId, direction });
+export const getIncoming = (patientId: number) => j<{ id: number; slot: string; attempt: number } | null>(`/patients/${patientId}/incoming`);
+export const acceptCall = (id: number) => post<{ call_id: number; turn: Turn }>(`/calls/${id}/accept`);
+export const declineCall = (id: number) => post(`/calls/${id}/decline`);
+export const endCall = (id: number) => post(`/calls/${id}/end`);
+export const ring = (patientId: number) => post(`/patients/${patientId}/ring`);
+export const retryNow = (callId: number) => post(`/calls/${callId}/retry-now`);
+export const getAlerts = () => j<Alert[]>("/alerts");
+export const ackAlert = (id: number) => post(`/alerts/${id}/ack`);
+export const getTimeline = (id: number, days = 14) => j<TimelineDay[]>(`/patients/${id}/timeline?days=${days}`);
+export const getCalls = (id: number) => j<CallRow[]>(`/patients/${id}/calls`);
+export const getReport = (id: number, days = 30) => j<Report>(`/patients/${id}/report?days=${days}`);
+export const addMedicine = (pid: number, body: Partial<Medicine>) => post<Medicine>(`/patients/${pid}/medicines`, body);
+export const patchMedicine = (id: number, body: Partial<Medicine>) => patch<Medicine>(`/medicines/${id}`, body);
+export const deleteMedicine = (id: number) => j(`/medicines/${id}`, { method: "DELETE" });
+
+export async function sendTurn(callId: number, p: { audio?: Blob; text?: string; sttProvider?: string; event?: string }) {
+  const fd = new FormData();
+  if (p.audio) fd.append("audio", p.audio, "turn.wav");
+  if (p.text !== undefined) fd.append("text", p.text);
+  if (p.sttProvider) fd.append("stt_provider", p.sttProvider);
+  fd.append("event", p.event || "speech");
+  return j<Turn>(`/calls/${callId}/turn`, { method: "POST", body: fd });
+}
+
+export type Report = {
+  patient: { id: number; name: string; age: number; city: string; language: string; conditions: string[]; caregivers: string[] };
+  period: { from: string; to: string };
+  adherence: { medicine_id: number; brand: string; dose: string; purpose: string; scheduled: number; taken: number; partial: number; missed: number; unclear: number; pct: number }[];
+  overall_pct: number;
+  missed_reasons: Record<string, number>;
+  symptoms: { name: string; count: number; first: string; last: string; trend: string }[];
+  red_flags: { date: string; message: string; acknowledged_minutes: number | null }[];
+  concerns: { date: string; quote: string | null; quote_en: string | null }[];
+  wellbeing: { sleep_bad_days: number; appetite_bad_days: number };
+  calls: { scheduled: number; completed: number };
+};
+
+export const LANG_NAME: Record<string, string> = { hi: "Hindi", ta: "Tamil", mr: "Marathi", en: "English" };
+export const BCP47: Record<string, string> = { hi: "hi-IN", ta: "ta-IN", mr: "mr-IN", en: "en-IN" };
