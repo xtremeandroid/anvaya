@@ -12,5 +12,5 @@ def health():
 
 @router.get("/health/providers")
 def providers():
-    return {"stt": speech.stt_providers(), "tts": "gemini" if gemini.available() else "browser",
+    return {"stt": speech.stt_providers(), "tts": "gemini" if gemini.tts_available() else "browser",
             "nlu": "gemini" if gemini.available() else "keywords"}

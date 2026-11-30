@@ -34,16 +34,16 @@ and a deterministic keyword engine understands answers.
 | Variable | Used for | Get it |
 |---|---|---|
 | `WISPR_API_KEY` | **Wispr Flow speech-to-text** — primary listening engine. Receives each patient's medicine names as `dictionary_context` and the conversation so far, so "metphormin" / "sugar wali" are heard correctly. | https://platform.wisprflow.ai |
-| `GEMINI_API_KEY` | Understanding answers as strict JSON, Anvaya's voice (Gemini TTS), translation of patient quotes for the doctor, and fallback speech-to-text | https://aistudio.google.com → Get API key |
-| `GEMINI_MODEL` | override (default `gemini-2.5-flash`) | |
-| `GEMINI_TTS_MODEL` | override (default `gemini-2.5-flash-preview-tts`) | |
+| `GEMINI_API_KEY` | Understanding answers as strict JSON, translation of patient quotes for the doctor, and fallback speech-to-text | https://aistudio.google.com → Get API key |
+| `GEMINI_MODEL` | override (default `gemini-3.1-flash-lite`; falls back to other Flash models automatically when one is overloaded) | |
+| `GEMINI_TTS_MODEL` | optional: a Gemini TTS model name, if your key has one. Empty = Anvaya speaks with the browser voice | |
 
 Check what is active: `curl localhost:8000/health/providers`. The call screen also shows badges ("Listening: Wispr Flow · Voice: Gemini").
 
 **Fallback chain** (the spec's "STT or LLM failure" rule):
 - Listening: Wispr Flow → Gemini audio → browser speech recognition
 - Understanding: Gemini strict JSON → keyword classifier (Hindi/Tamil/Marathi/English, numbers in words)
-- Voice: Gemini TTS (cached per line) → browser speech synthesis
+- Voice: Gemini TTS when `GEMINI_TTS_MODEL` is set (cached per line) → browser speech synthesis
 - Red-flag detection **always** runs on keywords too, so it never depends on an LLM.
 
 ## How it works

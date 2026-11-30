@@ -68,15 +68,16 @@ REASONS = {
                   "bara vatla", "felt fine", "feel fine", "felt okay", "felt good", "நல்லா இருந்தது", "தேவையில்லை", "nalla irundhuchu"],
 }
 SYMPTOMS = {
-    "dizziness": ["chakkar", "dizzy", "dizziness", "sir ghoom", "தலை சுத்து", "தலைசுற்றல்", "தலை சுற்று"],
+    "dizziness": ["chakkar", "dizzy", "dizziness", "sir ghoom", "sir ghoomta", "sar ghoom", "ghoomta", "தலை சுத்து", "தலைசுற்றல்", "தலை சுற்று"],
     "nausea": ["ulti", "matli", "nausea", "vomit", "வாந்தி", "குமட்டல்"],
-    "stomach_pain": ["pet dard", "pet mein dard", "stomach", "வயிறு வலி", "வயிற்று வலி", "pot dukh"],
+    "stomach_pain": ["pet dard", "pet mein dard", "pet kharab", "acidity", "gas", "jalan", "stomach", "வயிறு வலி", "வயிற்று வலி", "pot dukh"],
     "headache": ["sir dard", "sar dard", "headache", "தலைவலி", "doke dukh"],
     "weakness": ["kamzori", "weak", "weakness", "thakaan", "சோர்வு", "ashakt"],
     "knee_pain": ["ghutne", "ghutna", "knee", "முட்டி", "gudghe"],
     "poor_sleep": ["neend nahi", "neend kam", "so nahi", "jhop nahi", "தூக்கம் இல்லை", "தூக்கம் வரல", "couldn't sleep"],
     "low_appetite": ["bhookh nahi", "bhook nahi", "bhookh kam", "bhuk nahi", "பசி இல்லை", "பசிக்கல", "no appetite"],
     "swelling": ["sujan", "soojan", "swelling", "வீக்கம்"],
+    "palpitations": ["ghabrahat", "dhadkan", "palpitation", "படபடப்பு"],
 }
 WELL_OK = ["theek", "thik", "achha", "acchi", "achhi", "badhiya", "sahi", "fine", "good", "ok", "okay", "well",
            "changli", "chaangli", "bari", "nalla", "நல்லா", "பரவாயில்லை", "சரி", "நன்றாக"]
@@ -329,6 +330,9 @@ def classify_keywords(text: str, ctx: NLUContext) -> NLUResult:
         for reason, words in REASONS.items():
             if _has(t, words):
                 return NLUResult(intent="reason", reason=reason, confidence=0.85, **base)
+        side = [s for s in syms if s not in ("poor_sleep", "low_appetite") and s not in RED_FLAGS]
+        if side:  # any bodily complaint given as the reason = side effect
+            return NLUResult(intent="reason", reason="side_effect", confidence=0.8, **base)
         if len(t.split()) >= 3:
             return NLUResult(intent="reason", reason="other", confidence=0.65, **base)
         return NLUResult(intent="unclear", confidence=0.4, **base)

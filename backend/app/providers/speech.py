@@ -29,7 +29,7 @@ def stt(wav: bytes, language: str, hints: list[str], conversation=None, call_id=
 
 
 def tts(text: str, language: str) -> tuple[str | None, str | None]:
-    if not gemini.available() or not text:
+    if not gemini.tts_available() or not text:
         return None, None
     key = hashlib.sha1(f"{language}|{text}".encode()).hexdigest()
     path = os.path.join(settings.audio_dir, "tts", f"{key}.wav")

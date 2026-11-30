@@ -7,8 +7,9 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./anvaya.db"
     wispr_api_key: str | None = None
     gemini_api_key: str | None = None
-    gemini_model: str = "gemini-2.5-flash"
-    gemini_tts_model: str = "gemini-2.5-flash-preview-tts"
+    gemini_model: str = "gemini-3.1-flash-lite"
+    gemini_fallback_models: list[str] = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash-lite"]
+    gemini_tts_model: str = ""  # empty = browser voice (no TTS model on current AI Studio keys)
     audio_dir: str = "./data/audio"
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
 

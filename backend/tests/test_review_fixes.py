@@ -69,3 +69,29 @@ def test_missing_confidence_uses_keyword_confidence(monkeypatch):
 def test_clock_is_ist():
     ist = (datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)).replace(tzinfo=None)
     assert abs((clock.now() - ist).total_seconds()) < 60
+
+
+# Live finding: keyword fallback missed "sir ghoomta" as a side effect
+@pytest.mark.parametrize("text", ["isse sir ghoomta hai", "ghabrahat hoti hai", "isse pet kharab ho jata hai"])
+def test_any_known_symptom_means_side_effect(text):
+    ctx = NLUContext(language="hi", expect="reason", medicines=[], current_medicine_id=None)
+    assert kw.classify_keywords(text, ctx).reason == "side_effect"
+
+
+# Live finding: a timed-out model must not trigger a cascade of slow retries
+def test_deadline_not_retried(monkeypatch):
+    calls = []
+
+    class Models:
+        def generate_content(self, model, contents, config):
+            calls.append(model)
+            raise Exception("504 DEADLINE_EXCEEDED")
+
+    class Client:
+        models = Models()
+
+    from google.genai import types
+    monkeypatch.setattr(gemini, "_get_client", lambda t: (Client(), types, types.HttpOptions(timeout=10000)))
+    with pytest.raises(Exception):
+        gemini._generate("x", {}, 10)
+    assert len(calls) == 1
