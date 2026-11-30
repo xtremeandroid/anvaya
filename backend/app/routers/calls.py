@@ -1,3 +1,5 @@
+import re
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -128,6 +130,11 @@ def turn(cid: int, audio: UploadFile | None = File(None), text: str | None = For
     from app.routers import call_audio
     # sync def: FastAPI runs it in a worker thread, so slow STT/LLM/TTS never blocks dashboard polling
     patient_text, provider, conf = call_audio.resolve_text(db, c, audio, text, stt_provider, event)
+    if audio is not None and event == "speech" and not re.search(r"\w", patient_text or ""):
+        # STT heard no words (cough, fan, door): don't answer, don't log — just keep listening.
+        p = db.get(Patient, c.patient_id)
+        return TurnOut(call_id=c.id, line="", line_en="", step=((c.state or {}).get("cur") or {}).get("step", ""), listen=True,
+                       ended=False, language=p.language, stt_provider=provider)
     t = CallEngine(db, c).handle(patient_text, event=event, confidence=conf)
     if patient_text:
         translate_later.schedule(c.id)

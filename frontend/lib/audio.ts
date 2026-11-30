@@ -1,16 +1,21 @@
-// Browser voice I/O: mic with noise suppression, energy VAD, barge-in, 16 kHz WAV encoding,
-// and playback of server TTS (or browser speechSynthesis when the server has no voice).
+// Browser voice I/O: mic with noise suppression, neural speech detection (Silero VAD, so fans,
+// clicks and coughs are ignored) with an energy fallback, barge-in, 16 kHz WAV encoding, and
+// playback of server TTS (or browser speechSynthesis when the server has no voice).
 import { BCP47 } from "./api";
 
-export type ListenResult = { kind: "speech"; wav: Blob } | { kind: "silence" } | { kind: "noisy" };
+export type ListenResult = { kind: "speech"; wav: Blob; ms: number } | { kind: "silence" } | { kind: "noisy" };
 
 const FRAME_MS = 50;
 const START_MS = 150;        // speech must last this long to count
 const END_MS = 900;          // trailing quiet that ends an utterance (elders pause; <800 cuts them off)
 const SILENCE_MS = 8000;     // nobody spoke
 const MAX_UTTER_MS = 15000;  // hard cap; never-ending sound = noisy room
-const BARGE_MS = 250;
-const PREROLL_MS = 400;
+const BARGE_MS = 400;        // real speech needed to interrupt Anvaya (noise never does)
+// Silero speech probability: start above SPEECH_ON, end only after it stays below SPEECH_OFF
+const SPEECH_ON = 0.6;
+const SPEECH_ON_WHILE_SPEAKING = 0.85; // stricter while Anvaya talks (speaker echo)
+const SPEECH_OFF = 0.35;
+const PREROLL_MS = 800;       // audio kept from before speech is confirmed (Silero confirms ~200-300 ms late)
 
 export class VoiceIO {
   private ctx!: AudioContext;
@@ -28,6 +33,9 @@ export class VoiceIO {
   private levelCb: ((l: number) => void) | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private onFrame: ((rms: number) => void) | null = null;
+  private vad: { destroy?: () => void; pause?: () => void } | null = null;
+  private vadReady = false;
+  private prob = 0; // latest Silero speech probability (0..1)
   level = 0;
 
   async init() {
@@ -53,6 +61,43 @@ export class VoiceIO {
       e.outputBuffer.getChannelData(0).fill(0);
     };
     this.timer = setInterval(() => this.tick(), FRAME_MS);
+    this.initVad(); // loads in the background; energy detection covers the first moments
+  }
+
+  /** Silero VAD on the same mic stream. If it can't load, we keep the energy detector. */
+  private async initVad() {
+    try {
+      const { MicVAD } = await import("@ricky0123/vad-web");
+      const vad = await MicVAD.new({
+        model: "v5",
+        baseAssetPath: "/vad/",
+        onnxWASMBasePath: "/vad/",
+        getStream: async () => this.stream,
+        pauseStream: async () => {},
+        resumeStream: async (st: MediaStream) => st,
+        startOnLoad: true,
+        onFrameProcessed: (p: { isSpeech: number }) => { this.prob = p.isSpeech; },
+      });
+      if (!this.stream?.active) { vad.destroy?.(); return; }
+      this.vad = vad;
+      this.vadReady = true;
+      (window as unknown as { __anvayaVad?: boolean }).__anvayaVad = true; // test hook
+    } catch (e) {
+      console.warn("Silero VAD unavailable, using energy detection", e);
+    }
+  }
+
+  /** Is this frame someone talking? Silero decides when loaded; loudness alone otherwise. */
+  private voiced(rms: number) {
+    const loud = rms > this.threshold();
+    if (!this.vadReady) return loud;
+    return loud && this.prob >= (this.speaking ? SPEECH_ON_WHILE_SPEAKING : SPEECH_ON);
+  }
+
+  /** Has the talking stopped? (hysteresis: a short dip inside a word doesn't end it) */
+  private unvoiced(rms: number) {
+    if (!this.vadReady) return rms <= this.threshold();
+    return this.prob < SPEECH_OFF || rms <= this.floor * 2;
   }
 
   onLevel(cb: (l: number) => void) { this.levelCb = cb; }
@@ -84,7 +129,7 @@ export class VoiceIO {
     let settled = false;
     return new Promise((resolve) => {
       const handler = (rms: number) => {
-        if (rms > this.threshold()) above += FRAME_MS; else above = 0;
+        if (this.voiced(rms)) above += FRAME_MS; else above = 0;
         if (above >= BARGE_MS && !this.bargedIn) {
           this.bargedIn = true;
           this.startRecording();
@@ -144,17 +189,16 @@ export class VoiceIO {
       w.__anvayaListening = true; // test hook: E2E waits on this before "speaking"
       const finish = (r: ListenResult) => { w.__anvayaListening = false; this.onFrame = null; this.recording = false; resolve(r); };
       this.onFrame = (rms) => {
-        const loud = rms > this.threshold();
         if (!inSpeech) {
           waited += FRAME_MS;
-          above = loud ? above + FRAME_MS : 0;
+          above = this.voiced(rms) ? above + FRAME_MS : 0;
           if (above >= START_MS) { inSpeech = true; this.startRecording(); }
           else if (waited >= SILENCE_MS) finish({ kind: "silence" });
           return;
         }
         utter += FRAME_MS;
-        quiet = loud ? 0 : quiet + FRAME_MS;
-        if (quiet >= END_MS) finish({ kind: "speech", wav: this.encodeWav() });
+        quiet = this.unvoiced(rms) ? quiet + FRAME_MS : 0;
+        if (quiet >= END_MS) finish({ kind: "speech", wav: this.encodeWav(), ms: utter - quiet });
         else if (utter >= MAX_UTTER_MS) finish({ kind: "noisy" });
       };
     });
@@ -190,6 +234,8 @@ export class VoiceIO {
     this.stopPlayback();
     this.cancelListen();
     if (this.timer) clearInterval(this.timer);
+    try { this.vad?.destroy?.(); } catch { /* already gone */ }
+    this.vad = null; this.vadReady = false;
     this.stream?.getTracks().forEach((t) => t.stop());
     this.ctx?.close().catch(() => {});
   }

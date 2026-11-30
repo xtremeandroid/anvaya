@@ -119,3 +119,21 @@ def test_ack_lines_per_language(client):
         assert items[0]["text"] == first and len(items) >= 2
         assert all("audio_b64" in i for i in items)  # null without TTS keys -> browser speaks the text
     assert client.get("/ack/xx").status_code == 404
+
+
+def test_audio_with_no_words_is_ignored(client, db, monkeypatch):
+    """A cough or fan that slipped past the browser VAD must not trigger a re-ask: keep listening."""
+    monkeypatch.setattr(sarvam, "available", lambda: True)
+    monkeypatch.setattr(sarvam, "tts", lambda *a, **k: _wav())
+    cid = _start(client, db)
+    before = client.get(f"/calls/{cid}").json()["transcript"]
+    for noise in ["", "  ", ".", "…", "?"]:
+        monkeypatch.setattr(sarvam, "transcribe", lambda *a, _n=noise, **k: _n)
+        t = client.post(f"/calls/{cid}/turn", files={"audio": ("a.wav", _wav(), "audio/wav")}).json()
+        assert t["line"] == "" and t["listen"] is True and t["ended"] is False
+        assert t["step"] == "greeting" and t["audio_b64"] is None
+    assert client.get(f"/calls/{cid}").json()["transcript"] == before
+    # real words still go through
+    monkeypatch.setattr(sarvam, "transcribe", lambda *a, **k: "haan bolo")
+    t = client.post(f"/calls/{cid}/turn", files={"audio": ("a.wav", _wav(), "audio/wav")}).json()
+    assert t["step"] == "dose"

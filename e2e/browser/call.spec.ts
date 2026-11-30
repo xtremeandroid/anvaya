@@ -128,3 +128,28 @@ test("B7 doctor report renders", async ({ page, request }) => {
   await page.emulateMedia({ media: "print" });
   await page.pdf({ path: "screens/report.pdf", format: "A4", printBackground: true });
 });
+
+test("B8 background noise (fan, knocks) is ignored; real speech still works", async ({ context, request }) => {
+  const kamla = await patientId(request, "Kamla Sharma");
+  const phone = await context.newPage();
+  await installFakeMic(phone);
+  let turnsSent = 0;
+  // count only turns that carry recorded audio (the 8 s "silence" event is fine)
+  phone.on("request", (r) => {
+    if (r.method() === "POST" && /\/calls\/\d+\/turn$/.test(r.url()) && (r.postDataBuffer()?.toString("latin1") || "").includes('name="audio"')) turnsSent++;
+  });
+  await phone.goto(`/call/${kamla}`);
+  await phone.getByRole("button", { name: "Call Anvaya" }).click();
+  await expect(phone.getByText(/Boliye, kya baat hai/).first()).toBeVisible();
+  await phone.waitForFunction(() => (window as any).__anvayaVad === true, null, { timeout: 30_000 });
+  await speak(phone, "noise_fan");
+  await phone.waitForTimeout(3_100);
+  await phone.evaluate((d) => (window as any).__say(d), (await import("node:fs")).readFileSync(
+    (await import("node:path")).join(__dirname, "..", "fixtures", "noise_knocks.wav")).toString("base64"));
+  await phone.waitForTimeout(3_300);
+  expect(turnsSent, "noise must not be sent as an answer").toBe(0);
+  await expect(phone.getByText(/Sirf haan ya na/)).toHaveCount(0);
+  await speak(phone, "hi_knee");
+  await expect(phone.getByText(/Likh liya/).first()).toBeVisible({ timeout: 30_000 });
+  await phone.getByRole("button", { name: "End call" }).click();
+});

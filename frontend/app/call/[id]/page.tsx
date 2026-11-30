@@ -75,17 +75,22 @@ export default function CallPage({ params }: { params: { id: string } }) {
     // A short "Achha." the instant the patient stops talking, while the server works on the reply.
     const acksP = getAcks(lang);
     let ackN = 0;
-    const ackThen = async <T,>(work: Promise<T>): Promise<T> => {
+    const ackThen = async <T,>(work: Promise<T>, spokeMs = 1000): Promise<T> => {
       const acks = await Promise.race([acksP, Promise.resolve([] as Ack[])]);
-      const a = acks.length ? acks[ackN++ % acks.length] : null;
+      // no "Achha." for a short blip (cough, click) that may turn out to have no words
+      const a = acks.length && spokeMs >= 600 ? acks[ackN++ % acks.length] : null;
       const playing = a ? v.play(a.audio_b64, a.text, lang, { bargeIn: false }).catch(() => undefined) : Promise.resolve(undefined);
       try { return await work; } finally { await playing; }
     };
     while (alive()) {
-      setCurrent(turn);
-      setLines((l) => [...l, { speaker: "anvaya", text: turn.line, text_en: turn.line_en, provider: turn.tts_provider }]);
-      setMode("speaking");
-      const { bargedIn } = await v.play(turn.audio_b64, turn.line, lang);
+      // Empty line = the server heard no words (noise): say nothing, just keep listening.
+      let bargedIn = false;
+      if (turn.line) {
+        setCurrent(turn);
+        setLines((l) => [...l, { speaker: "anvaya", text: turn.line, text_en: turn.line_en, provider: turn.tts_provider }]);
+        setMode("speaking");
+        ({ bargedIn } = await v.play(turn.audio_b64, turn.line, lang));
+      }
       if (!alive()) return;
       if (turn.ended) { setPhase("ended"); active.current = false; return; }
       setMode("listening");
@@ -97,7 +102,7 @@ export default function CallPage({ params }: { params: { id: string } }) {
           setMode("thinking");
           if (r.kind === "speech") {
             try {
-              next = await ackThen(sendTurn(callId.current!, { audio: r.wav }));
+              next = await ackThen(sendTurn(callId.current!, { audio: r.wav }), r.ms);
             } catch (e: any) {
               if (e?.status === 424 && browserSttAvailable()) serverStt.current = false; // re-listen with browser STT
               else throw e;
