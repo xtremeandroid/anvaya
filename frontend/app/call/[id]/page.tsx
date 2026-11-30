@@ -2,8 +2,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  acceptCall, declineCall, endCall, getIncoming, getPatient, getProviders, LANG_NAME, sendTurn, startCall,
-  type Patient, type Providers, type Turn,
+  acceptCall, declineCall, endCall, getAcks, getIncoming, getPatient, getProviders, LANG_NAME, sendTurn, startCall,
+  type Ack, type Patient, type Providers, type Turn,
 } from "@/lib/api";
 import { VoiceIO } from "@/lib/audio";
 import { browserSttAvailable, recognizeOnce } from "@/lib/browserSpeech";
@@ -72,6 +72,15 @@ export default function CallPage({ params }: { params: { id: string } }) {
     const alive = () => active.current && gen.current === myGen;
     const lang = first.language;
     let turn: Turn = first;
+    // A short "Achha." the instant the patient stops talking, while the server works on the reply.
+    const acksP = getAcks(lang);
+    let ackN = 0;
+    const ackThen = async <T,>(work: Promise<T>): Promise<T> => {
+      const acks = await Promise.race([acksP, Promise.resolve([] as Ack[])]);
+      const a = acks.length ? acks[ackN++ % acks.length] : null;
+      const playing = a ? v.play(a.audio_b64, a.text, lang, { bargeIn: false }).catch(() => undefined) : Promise.resolve(undefined);
+      try { return await work; } finally { await playing; }
+    };
     while (alive()) {
       setCurrent(turn);
       setLines((l) => [...l, { speaker: "anvaya", text: turn.line, text_en: turn.line_en, provider: turn.tts_provider }]);
@@ -88,7 +97,7 @@ export default function CallPage({ params }: { params: { id: string } }) {
           setMode("thinking");
           if (r.kind === "speech") {
             try {
-              next = await sendTurn(callId.current!, { audio: r.wav });
+              next = await ackThen(sendTurn(callId.current!, { audio: r.wav }));
             } catch (e: any) {
               if (e?.status === 424 && browserSttAvailable()) serverStt.current = false; // re-listen with browser STT
               else throw e;
@@ -104,7 +113,7 @@ export default function CallPage({ params }: { params: { id: string } }) {
           if (!alive()) return;
           setMode("thinking");
           next = r.kind === "speech"
-            ? await sendTurn(callId.current!, { text: r.text, sttProvider: "browser" })
+            ? await ackThen(sendTurn(callId.current!, { text: r.text, sttProvider: "browser" }))
             : await sendTurn(callId.current!, { event: "silence" });
         }
       } catch (e) {

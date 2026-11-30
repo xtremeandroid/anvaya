@@ -1,6 +1,7 @@
 """Google Gemini: answer understanding (strict JSON), translation, TTS, fallback STT."""
 import io
 import json
+import time
 import logging
 import wave
 
@@ -23,6 +24,7 @@ def tts_available() -> bool:
     return available() and bool(settings.gemini_tts_model)
 
 
+FALLBACK_BUDGET_S = 3.0
 RETRYABLE = ("503", "429", "404", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "NOT_FOUND", "high demand")
 
 
@@ -34,7 +36,10 @@ def _generate(contents, config_kwargs: dict, timeout: float):
     """generate_content on the primary model, falling back to lighter models when overloaded/retired."""
     client, types, http = _get_client(timeout)
     last = None
+    started = time.monotonic()
     for model in _models():
+        if last is not None and time.monotonic() - started > FALLBACK_BUDGET_S:
+            break  # a live call can't wait for a chain of overloaded models; keywords take over
         try:
             return client.models.generate_content(
                 model=model, contents=contents,

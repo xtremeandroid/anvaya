@@ -109,3 +109,13 @@ def test_tts_none_when_unavailable(client, db):
 def test_providers_endpoint(client):
     d = client.get("/health/providers").json()
     assert d == {"stt": [], "tts": "browser", "nlu": "keywords"}
+
+
+def test_ack_lines_per_language(client):
+    for lang, first in [("hi", "Achha."), ("ta", "சரி."), ("mr", "Bara."), ("en", "Okay.")]:
+        r = client.get(f"/ack/{lang}")
+        assert r.status_code == 200
+        items = r.json()["items"]
+        assert items[0]["text"] == first and len(items) >= 2
+        assert all("audio_b64" in i for i in items)  # null without TTS keys -> browser speaks the text
+    assert client.get("/ack/xx").status_code == 404

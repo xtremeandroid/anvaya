@@ -37,7 +37,7 @@ def _run():
     try:
         with SessionLocal() as db:
             for p in db.query(Patient).all():
-                for text in lines_for(p):
+                for text in lines_for(p) + T.ACKS.get(p.language, []):
                     speech.tts(text, p.language)
         log.info("TTS warm-up done")
     except Exception as e:  # noqa: BLE001

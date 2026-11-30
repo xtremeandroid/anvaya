@@ -155,6 +155,10 @@ LINES: dict[str, dict[str, tuple[str, str]]] = {
 
 KEYS = list(LINES["hi"].keys())
 
+# Spoken the instant the patient stops talking, while the reply is being prepared (masks latency).
+ACKS = {"hi": ["Achha.", "Hmm, theek hai."], "mr": ["Bara.", "Achha."],
+        "ta": ["சரி.", "ம்ம், சரி."], "en": ["Okay.", "Mm-hmm."]}
+
 SLOT_WORD = {"hi": {"morning": "Subah", "evening": "Shaam"}, "ta": {"morning": "காலை", "evening": "மாலை"},
              "mr": {"morning": "Sakalchya", "evening": "Sandhyakalchya"}, "en": {"morning": "morning", "evening": "evening"}}
 RELATION_WORD = {"hi": {"son": "bete", "daughter": "beti", "other": "parivaar"},

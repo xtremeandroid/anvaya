@@ -31,7 +31,7 @@ def test_red_flag_union(monkeypatch):
 
 def test_unknown_medicine_id_dropped(monkeypatch):
     _on(monkeypatch, lambda *a, **k: {"intent": "taken", "status": "taken", "medicine_id": 999, "confidence": 0.9})
-    assert nlu.classify("haan le li", CTX).medicine_id is None
+    assert nlu.classify("haan beta woh wali goli subah hi le li thi maine", CTX).medicine_id is None
 
 
 def test_uses_llm_when_valid(monkeypatch):
@@ -39,3 +39,44 @@ def test_uses_llm_when_valid(monkeypatch):
                                       "confidence": 0.92, "translation_en": "It makes me dizzy"})
     r = nlu.classify("isse sir ghoomta hai", CTX.model_copy(update={"expect": "reason"}))
     assert r.reason == "side_effect" and r.translation_en == "It makes me dizzy"
+
+
+# --- latency: confident short answers skip Gemini -------------------------------------------
+def _spy(monkeypatch):
+    calls = []
+    _on(monkeypatch, lambda *a, **k: calls.append(1) or {"intent": "unclear", "confidence": 0.9})
+    return calls
+
+
+def test_fast_path_skips_gemini_for_clear_dose_answer(monkeypatch):
+    calls = _spy(monkeypatch)
+    r = nlu.classify("haan le li", CTX)
+    assert r.status == "taken" and calls == []
+
+
+def test_fast_path_skips_gemini_for_yes_and_numbers(monkeypatch):
+    calls = _spy(monkeypatch)
+    assert nlu.classify("haan bolo", CTX.model_copy(update={"expect": "yes_no"})).intent == "yes"
+    assert nlu.classify("das", CTX.model_copy(update={"expect": "number"})).value == 10
+    assert nlu.classify("theek", CTX.model_copy(update={"expect": "wellbeing"})).wellbeing_ok is True
+    assert calls == []
+
+
+def test_symptom_answers_still_use_gemini_for_translation(monkeypatch):
+    calls = _spy(monkeypatch)
+    nlu.classify("chakkar aata hai isse", CTX.model_copy(update={"expect": "reason"}))
+    nlu.classify("neend nahi aayi", CTX.model_copy(update={"expect": "wellbeing"}))
+    assert len(calls) == 2
+
+
+def test_long_or_unclear_dose_answers_use_gemini(monkeypatch):
+    calls = _spy(monkeypatch)
+    nlu.classify("hmm", CTX)
+    nlu.classify("subah wali li thi par shaam ko shayad bhool gayi thi beta", CTX)
+    assert len(calls) == 2
+
+
+def test_pata_nahi_is_not_missed():
+    from app.engine.keywords import dose_status
+    assert dose_status("pata nahi") is None
+    assert dose_status("yaad nahi") is None

@@ -52,6 +52,8 @@ TAKEN = ["le li", "le liya", "leli", "lili", "lily", "li", "liya", "li thi", "kh
 PENDING = ["abhi leta", "abhi leti", "abhi lunga", "abhi lungi", "le leta", "le leti", "le lunga", "le lungi",
            "abhi le", "abhi khata", "abhi khati", "will take", "taking now", "take now", "going to take", "atta ghete",
            "இப்போ சாப்பிடுறேன்", "சாப்பிடுறேன்", "இப்ப போடுறேன்", "ippo saapdaren"]
+UNSURE = ["pata nahi", "pata nahin", "yaad nahi", "yaad nahin", "maloom nahi", "malum nahi", "don't know", "dont know",
+          "not sure", "theriyala", "தெரியல", "தெரியாது", "mahit nahi", "athavat nahi"]
 PARTIAL = ["ek hi", "aadhi", "adhi", "aadha", "half", "only one", "one only", "ardhi", "ekach", "பாதி", "ஒன்னு தான்", "ஒன்று மட்டும்"]
 CORRECTION = ["nahi nahi", "nahin nahin", "galat", "maine galat", "actually", "sorry", "wait", "ruko", "matlab",
               "இல்லை இல்லை", "illa illa", "thamba", "nahi nahi nahi"]
@@ -254,6 +256,8 @@ def fuzzy_medicine(text: str, meds: list[MedInfo]) -> tuple[int | None, float]:
 def dose_status(text: str) -> str | None:
     """Status from the last clause (patients self-correct mid-sentence)."""
     t = norm(text)
+    if _has(t, UNSURE):
+        return None
     if _has(t, LATER):
         return "pending"
     for clause in reversed(_clauses(text)):

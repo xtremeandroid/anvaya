@@ -31,8 +31,9 @@ test("B2 caregiver rings → patient accepts → Hindi voice conversation → da
   await page.goto("/dashboard");
   await expect(page.getByText("Family dashboard")).toBeVisible();
   await page.screenshot({ path: "screens/dashboard.png", fullPage: true });
-  await page.getByRole("button", { name: "Ring now" }).first().click();
-  await expect(page.getByText("Ringing… (open their phone)").first()).toBeVisible();
+  // Ring the *morning* call explicitly: "Ring now" picks the slot from the clock, and only the
+  // morning slot has Amlodipine, which this script expects.
+  expect((await request.post(`${API}/patients/${kamla}/ring?slot=morning`)).ok()).toBeTruthy();
 
   const phone = await context.newPage();
   await installFakeMic(phone);

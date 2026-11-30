@@ -7,6 +7,7 @@ from app.db import get_db
 from app.engine.call_engine import CallEngine
 from app.models import Call, Patient
 from app.schemas import TurnOut
+from app.engine import templates as T
 from app.providers import speech
 from app.services import retries, scheduler
 
@@ -38,6 +39,17 @@ def finalize(turn: TurnOut) -> TurnOut:
 def call_dict(c: Call) -> dict:
     return {"id": c.id, "patient_id": c.patient_id, "direction": c.direction, "slot": c.slot, "status": c.status,
             "scheduled_at": c.scheduled_at, "attempt": c.attempt, "outcome": c.outcome}
+
+
+@router.get("/ack/{lang}")
+def acks(lang: str):
+    if lang not in T.ACKS:
+        raise HTTPException(404, "unknown language")
+    items = []
+    for text in T.ACKS[lang]:
+        audio, provider = speech.tts(text, lang)
+        items.append({"text": text, "audio_b64": audio, "provider": provider})
+    return {"items": items}
 
 
 @router.post("/calls")

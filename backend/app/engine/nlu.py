@@ -47,12 +47,30 @@ Patient said: "{text}"
 """
 
 
+FAST_EXPECT = {"yes_no", "dose", "number", "confirm"}
+FAST_MAX_WORDS = 6
+
+
+def _fast_ok(text: str, ctx: NLUContext, r: NLUResult) -> bool:
+    """Short, confident answers that need no English quote are settled by keywords alone.
+
+    Gemini costs 2-7 s per turn; a clear "haan le li" doesn't need it. Anything with a symptom,
+    a concern or a long/ambiguous sentence still goes to the LLM (it also supplies the translation)."""
+    if r.confidence < 0.85 or r.intent in ("unclear", "concern") or r.symptoms:
+        return False
+    if len(kw.norm(text).split()) > FAST_MAX_WORDS:
+        return False
+    return ctx.expect in FAST_EXPECT or (ctx.expect == "wellbeing" and r.wellbeing_ok is True)
+
+
 def classify(text: str, ctx: NLUContext) -> NLUResult:
     fallback = kw.classify_keywords(text, ctx)
     if not (text or "").strip():
         return fallback
     result = fallback
-    if gemini.available():
+    if _fast_ok(text, ctx, fallback):
+        log.info("nlu fast path (%s): %r -> %s", ctx.expect, text, fallback.intent)
+    elif gemini.available():
         try:
             data = gemini.generate_json(_prompt(text, ctx), NLUResult)
             if isinstance(data, dict) and data.get("confidence") is None:

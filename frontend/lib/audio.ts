@@ -6,7 +6,7 @@ export type ListenResult = { kind: "speech"; wav: Blob } | { kind: "silence" } |
 
 const FRAME_MS = 50;
 const START_MS = 150;        // speech must last this long to count
-const END_MS = 1200;         // trailing quiet that ends an utterance
+const END_MS = 900;          // trailing quiet that ends an utterance (elders pause; <800 cuts them off)
 const SILENCE_MS = 8000;     // nobody spoke
 const MAX_UTTER_MS = 15000;  // hard cap; never-ending sound = noisy room
 const BARGE_MS = 250;
@@ -76,7 +76,8 @@ export class VoiceIO {
   /** Play Anvaya's line. Resolves exactly once: when finished, or when the patient barges in.
    *  Barge-in only for server audio: browser speechSynthesis bypasses echo cancellation, so the
    *  mic would hear Anvaya herself. */
-  play(audioB64: string | null, text: string, lang: string): Promise<{ bargedIn: boolean }> {
+  play(audioB64: string | null, text: string, lang: string, opts: { bargeIn?: boolean } = {}): Promise<{ bargedIn: boolean }> {
+    const allowBarge = opts.bargeIn !== false; // short acks ("Achha.") never start a recording
     this.bargedIn = false;
     this.speaking = true;
     let above = 0;
@@ -99,7 +100,7 @@ export class VoiceIO {
         resolve({ bargedIn: this.bargedIn });
       };
       if (audioB64) {
-        this.onFrame = handler;
+        if (allowBarge) this.onFrame = handler;
         const a = new Audio("data:audio/wav;base64," + audioB64);
         this.audioEl = a;
         a.onended = done;

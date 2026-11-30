@@ -91,3 +91,6 @@ export type Report = {
 
 export const LANG_NAME: Record<string, string> = { hi: "Hindi", ta: "Tamil", mr: "Marathi", en: "English" };
 export const BCP47: Record<string, string> = { hi: "hi-IN", ta: "ta-IN", mr: "mr-IN", en: "en-IN" };
+
+export type Ack = { text: string; audio_b64: string | null; provider: string | null };
+export const getAcks = (lang: string) => j<{ items: Ack[] }>(`/ack/${lang}`).then((r) => r.items).catch(() => [] as Ack[]);
