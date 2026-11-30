@@ -57,8 +57,10 @@ how we build it and what we cut. Where this doc is silent, follow the brief.
   top-level array or inside `properties` — test both), `context.dictionary_context` (word
   list), `context.conversation`. Response `{text, detected_language, ...}`. Tamil/Marathi
   need explicit language; codes unverified — test on first key.
-- Sarvam AI: STT (saarika) as fallback; TTS (bulbul) for all of Anvaya's speech.
-  Language codes `hi-IN`, `ta-IN`, `mr-IN`, `en-IN`.
+- **No Sarvam key available.** Google Gemini API key (free, from Google AI Studio) covers
+  LLM (answer classification + translation), TTS (Gemini TTS model; supports hi/ta/mr/en) and
+  fallback STT (Gemini audio understanding). Verify current model names and free-tier limits
+  at build time. Sarvam removed from the stack.
 
 ## 4. Approaches considered
 
@@ -70,17 +72,17 @@ how we build it and what we cut. Where this doc is silent, follow the brief.
 
 Stack decisions (user's): **Next.js** frontend (UI only), **FastAPI** backend (all logic,
 Python chosen for add-ons), **Postgres**, Docker Compose. Supabase and NestJS were dropped.
-STT: **Wispr primary, Sarvam fallback** (user's). LLM: my call — see §6.
+STT: **Wispr primary** (user's). **Gemini** for LLM, TTS and fallback STT (user has a Gemini key; Sarvam dropped).
 
 ## 5. Architecture
 
 ```
 browser (Next.js :3000)                     FastAPI (:8000)                 Postgres (:5432)
  call screen ── WAV turn (16k mono) ──▶  /calls/{id}/turn
-   mic + VAD + barge-in                     STT chain: Wispr → Sarvam → (none)
+   mic + VAD + barge-in                     STT chain: Wispr → Gemini → browser
    plays TTS audio  ◀── {line, audio, ...}  NLU: LLM JSON → keyword fallback
  dashboard / report ── REST JSON ──────▶   CallEngine (state machine)  ──▶ tables
-                                            TTS: Sarvam → browser speechSynthesis
+                                            TTS: Gemini TTS → browser speechSynthesis
 ```
 
 **Turn loop.** Backend returns Anvaya's next line (text + TTS audio base64 or null). Browser
@@ -91,10 +93,10 @@ playback and starts recording. Mic via `getUserMedia` with `noiseSuppression`,
 `echoCancellation`, `autoGainControl` on.
 
 **Degradation chain (zero-key mode works end to end):**
-- STT: Wispr → Sarvam → browser Web Speech API (`SpeechRecognition` with `hi-IN`/`ta-IN`,
+- STT: Wispr → Gemini audio transcription → browser Web Speech API (`SpeechRecognition` with `hi-IN`/`ta-IN`,
   Chrome) — when the backend reports no server STT, the browser transcribes locally and posts
   text instead of audio.
-- TTS: Sarvam → browser `speechSynthesis` (backend returns `audio: null`).
+- TTS: Gemini TTS → browser `speechSynthesis` (backend returns `audio: null`).
 - NLU: LLM → deterministic keyword classifier per language (haan/ha/le li/aamaa/seri…,
   nahi/illai…, reason keywords, red-flag keywords, number words). In this mode the engine
   uses the brief's scripted yes/no question tree.
@@ -113,9 +115,10 @@ look, purpose), set language, and the instruction to return JSON only. Red-flag 
 runs on **every** turn as keywords (multilingual list) **and** LLM symptom output; either hit
 triggers the red-flag path. Readings (sugar/BP) compared to caregiver limits in code.
 
-**LLM provider (my call):** OpenAI-compatible client with configurable base URL/model.
-Default Sarvam chat (`sarvam-m`) so one Sarvam key covers TTS+fallback STT+LLM; any
-OpenAI-compatible key works by env change. If JSON reliability is poor in testing, switch.
+**LLM provider:** Google Gemini (Flash-class model) via `google-genai` SDK with JSON
+response schema enforcement. Model name configurable by env. TTS responses are PCM; backend
+wraps them as WAV for the browser. Cache TTS audio per (language, line text) on disk — most
+lines are templates, so this saves free-tier quota and latency.
 
 **CallEngine** — explicit steps, persisted per call so a refresh resumes:
 `greeting → med[i] (→ reason → since_when if side_effect) → wellbeing(sleep, appetite,
@@ -185,7 +188,7 @@ on backend startup.
 
 - `docker-compose.yml`: `db` (postgres:16), `api` (FastAPI, uvicorn, runs migrations+seed
   on start), `web` (Next.js production build). `.env.example` with `WISPR_API_KEY`,
-  `SARVAM_API_KEY`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` — all optional.
+  `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_TTS_MODEL` — all optional.
 - README: what it is, run steps, env vars, which providers activate with which keys, demo script.
 - Browser mic requires `localhost` or HTTPS — fine for `docker compose up` locally.
 
@@ -213,7 +216,7 @@ favours the Hindi happy path end-to-end first, then failure handlers, then scree
   translated by the LLM when available (stored as `quote_en`); in zero-key mode it is stored
   untranslated and the report shows the original with "(translation unavailable)". Seed quotes
   have English.
-- **Build order:** build and test the full flow on Sarvam/browser speech first; the Wispr
+- **Build order:** build and test the full flow on Gemini/browser speech first; the Wispr
   provider is a thin module wired in early behind `WISPR_API_KEY` and verified as soon as the
   key arrives (test `language` shape and `hi`/`ta` codes). Video records with Wispr active.
   If the key never arrives, README and video show the provider code and the fallback badge.
