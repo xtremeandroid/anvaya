@@ -33,7 +33,7 @@ def models(monkeypatch):
 
 def test_first_model_understands_second_not_asked(models):
     models.openai = {"intent": "taken", "status": "taken", "medicine_id": 1, "confidence": 0.95}
-    r = nlu.classify("haan le li", CTX)
+    r = nlu.classify("haan subah wali le li thi", CTX)
     assert r.status == "taken" and models.calls == ["openai"]
 
 
@@ -53,12 +53,12 @@ def test_failing_model_escalates_then_unclear_if_nobody_understands(models):
 
 def test_no_models_at_all_is_unclear(monkeypatch):
     monkeypatch.setattr(llm, "usable", lambda: [])
-    assert nlu.classify("haan le li", CTX).intent == "unclear"
+    assert nlu.classify("haan subah wali le li thi", CTX).intent == "unclear"
 
 
 def test_unknown_medicine_id_dropped(models):
     models.openai = {"intent": "taken", "status": "taken", "medicine_id": 999, "confidence": 0.9}
-    assert nlu.classify("haan le li", CTX).medicine_id is None
+    assert nlu.classify("haan subah wali le li thi", CTX).medicine_id is None
 
 
 def test_red_flags_always_added_even_if_model_misses_them(models):
