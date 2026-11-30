@@ -7,7 +7,6 @@ from pydantic import ValidationError
 
 from app.config import settings
 from app.engine import keywords as kw
-from app.engine.quick import quick
 from app.providers import ProviderError, gemini, llm
 from app.schemas import NLUContext, NLUCore, NLUResult
 
@@ -90,7 +89,7 @@ def classify(text: str, ctx: NLUContext) -> NLUResult:
     """Every answer is understood by the LLM chain (LLM_PROVIDERS order). If a model is unsure or fails,
     the next one is asked; if none understands, the engine re-asks the patient.
     The only fixed rule kept is the emergency safety net (red flags), unioned into every result."""
-    result = quick(text, ctx) or _understand(text, ctx) or NLUResult(intent="unclear", confidence=0.0)
+    result = _understand(text, ctx) or NLUResult(intent="unclear", confidence=0.0)
     ids = {m.id for m in ctx.medicines}
     if result.medicine_id is not None and result.medicine_id not in ids:
         result.medicine_id = None

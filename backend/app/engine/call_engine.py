@@ -76,7 +76,7 @@ class CallEngine:
         self._note_extra(text, r, cur)
         if r.intent == "off_topic" and cur["step"] in ("greeting_inbound", "anything_else"):
             return self._not_health()
-        if r.intent == "off_topic" and cur["step"] not in FREE_TEXT_STEPS:
+        if r.intent == "off_topic":   # unrelated answer: ask once more, then move on (never taken as "fine")
             if self.state.get("reask", 0) >= 1:   # second time off track: move on, never loop
                 return self._low_confidence(text)
             self.state["reask"] = 1

@@ -192,3 +192,12 @@ def test_extra_with_a_health_topic_is_noted(db, kamla, monkeypatch):
         extra="feels low since husband passed", extra_topic="mood"))
     e.handle("haan le li, par mann udaas rehta hai")
     assert db.query(Alert).filter_by(call_id=c.id, type="concern").count() == 1
+
+
+def test_unrelated_answer_to_appetite_question_is_asked_again(db, kamla, monkeypatch):
+    c, e, _ = start(db, kamla)
+    for a in ["haan bolo", "haan le li", "theek"]:
+        e.handle(a)
+    monkeypatch.setattr(nlu, "classify", lambda text, ctx: NLUResult(intent="off_topic", confidence=0.9))
+    t = e.handle("vo sab chhodo, mujhse shaadi karoge?")
+    assert not t.ended and "bhookh" in t.line.lower()
