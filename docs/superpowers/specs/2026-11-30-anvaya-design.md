@@ -194,7 +194,7 @@ on backend startup.
 
 ## 9. Suggested time budget
 
-Backend core + seed ~2h · call screen + audio/VAD ~1.5h · providers (Wispr/Sarvam/LLM)
+Backend core + seed ~2h · call screen + audio/VAD ~1.5h · providers (Wispr/Gemini)
 ~1h · dashboard + report ~1.5h · Docker/README ~0.5h · then video + deck. Order of build
 favours the Hindi happy path end-to-end first, then failure handlers, then screens.
 
