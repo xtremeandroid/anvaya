@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     gemini_tts_model: str = ""  # empty = browser voice (no TTS model on current AI Studio keys)
     audio_dir: str = "./data/audio"
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+    cors_origin_regex: str = r"http://(localhost|127\.0\.0\.1)(:\d+)?|https://[a-z0-9-]+\.vercel\.app"
 
 
 settings = Settings()

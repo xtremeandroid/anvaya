@@ -8,3 +8,5 @@ __pycache__/
 data/
 .pytest_cache/
 .DS_Store
+.env.deploy
+.vercel/

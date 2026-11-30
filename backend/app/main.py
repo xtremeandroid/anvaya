@@ -21,7 +21,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Anvaya API", lifespan=lifespan)
 app.add_middleware(
-    CORSMiddleware, allow_origins=settings.cors_origins, allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?", allow_credentials=True,
+    CORSMiddleware, allow_origins=settings.cors_origins, allow_origin_regex=settings.cors_origin_regex, allow_credentials=True,
     allow_methods=["*"], allow_headers=["*"],
 )
 app.include_router(health.router)
