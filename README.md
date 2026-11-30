@@ -1,5 +1,9 @@
 # Anvaya — a voice-first companion for patients on long-term treatment
 
+**Live demo:** https://anvaya-amber.vercel.app (dashboard: `/dashboard`) · API: https://anvaya-api-z95i.onrender.com/health/providers
+Hosted on Vercel (frontend) + Render (FastAPI, Docker) + Supabase Postgres. The API is on Render's free tier, so the
+first request after ~15 idle minutes can take ~50 s while it wakes. Use Chrome and allow the microphone.
+
 Anvaya **calls elderly patients in their own language** (Hindi, Tamil, Marathi, English), checks each medicine
 **by name and appearance** ("Metformin, safed gol goli, le li?"), records why doses were missed, symptoms,
 sleep and appetite, and pill stock, and **alerts their family the same day**. Before an appointment it produces a
