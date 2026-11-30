@@ -7,6 +7,7 @@ from app.db import get_db
 from app.engine.call_engine import CallEngine
 from app.models import Call, Patient
 from app.schemas import TurnOut
+from app.providers import speech
 from app.services import retries
 
 router = APIRouter()
@@ -30,7 +31,7 @@ def _call(db: Session, cid: int) -> Call:
 
 
 def finalize(turn: TurnOut) -> TurnOut:
-    """Hook for TTS (Task 6)."""
+    turn.audio_b64, turn.tts_provider = speech.tts(turn.line, turn.language)
     return turn
 
 

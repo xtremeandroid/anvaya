@@ -46,3 +46,63 @@ def test_call_flow_over_api(client, db):
     assert t["line"].startswith("Namaste Sharma ji")
     t = client.post(f"/calls/{r['id']}/turn", data={"text": "baad mein"}).json()
     assert t["ended"] is True
+
+
+import io
+import wave
+
+from app.providers import ProviderError, gemini, wispr
+
+
+def _wav() -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(b"\x00\x00" * 1600)
+    return buf.getvalue()
+
+
+def _start(client, db):
+    seed(db)
+    kamla = db.query(Patient).filter_by(name="Kamla Sharma").one()
+    return client.post("/calls", json={"patient_id": kamla.id, "slot": "morning"}).json()["call_id"]
+
+
+def test_turn_with_audio_uses_wispr(client, db, monkeypatch):
+    monkeypatch.setattr(wispr, "available", lambda: True)
+    monkeypatch.setattr(wispr, "transcribe", lambda *a, **k: "haan bolo")
+    cid = _start(client, db)
+    t = client.post(f"/calls/{cid}/turn", files={"audio": ("a.wav", _wav(), "audio/wav")}).json()
+    assert t["stt_provider"] == "wispr" and t["patient_text"] == "haan bolo"
+    assert t["step"] == "dose"
+
+
+def test_stt_falls_back_to_gemini(client, db, monkeypatch):
+    def boom(*a, **k):
+        raise ProviderError("x")
+    monkeypatch.setattr(wispr, "available", lambda: True)
+    monkeypatch.setattr(wispr, "transcribe", boom)
+    monkeypatch.setattr(gemini, "available", lambda: True)
+    monkeypatch.setattr(gemini, "transcribe", lambda *a, **k: "haan bolo")
+    monkeypatch.setattr(gemini, "generate_json", boom)
+    monkeypatch.setattr(gemini, "tts", boom)
+    cid = _start(client, db)
+    t = client.post(f"/calls/{cid}/turn", files={"audio": ("a.wav", _wav(), "audio/wav")}).json()
+    assert t["stt_provider"] == "gemini"
+
+
+def test_no_stt_returns_424(client, db):
+    cid = _start(client, db)
+    r = client.post(f"/calls/{cid}/turn", files={"audio": ("a.wav", _wav(), "audio/wav")})
+    assert r.status_code == 424 and r.json()["detail"] == "no_server_stt"
+
+
+def test_tts_none_when_unavailable(client, db):
+    seed(db)
+    kamla = db.query(Patient).filter_by(name="Kamla Sharma").one()
+    t = client.post("/calls", json={"patient_id": kamla.id}).json()["turn"]
+    assert t["audio_b64"] is None and t["tts_provider"] is None
+
+
+def test_providers_endpoint(client):
+    d = client.get("/health/providers").json()
+    assert d == {"stt": [], "tts": "browser", "nlu": "keywords"}
