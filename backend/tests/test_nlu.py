@@ -41,14 +41,14 @@ def test_unsure_model_escalates_to_next(models):
     models.openai = {"intent": "unclear", "confidence": 0.3}
     models.gemini_ = {"intent": "taken", "status": "taken", "medicine_id": 1, "confidence": 0.9}
     r = nlu.classify("hmm haan wo le li thi shayad", CTX)
-    assert r.status == "taken" and models.calls == ["openai", "gemini"]
+    assert r.status == "taken" and models.calls == ["openai", "openai", "gemini"]   # nano, mini, then Gemini
 
 
 def test_failing_model_escalates_then_unclear_if_nobody_understands(models):
     models.openai = ProviderError("down")
     models.gemini_ = {"intent": "unclear", "confidence": 0.2}
     r = nlu.classify("...", CTX)
-    assert r.intent == "unclear" and models.calls == ["openai", "gemini"]
+    assert r.intent == "unclear" and models.calls == ["openai", "openai", "gemini"]
 
 
 def test_no_models_at_all_is_unclear(monkeypatch):
@@ -98,3 +98,18 @@ def test_ordinary_symptoms_from_llm_are_kept(models):
 def test_prompt_never_says_always_include_symptoms():
     p = nlu._prompt("haan le li", CTX)
     assert "Always include" not in p and "NEVER" in p and "evidence" in p
+
+
+def test_unsure_nano_escalates_to_stronger_openai_model_before_gemini(monkeypatch):
+    from app.config import settings
+    seen = []
+    monkeypatch.setattr(llm, "usable", lambda: ["openai", "gemini"])
+    def oa(prompt, schema, model=None, **k):
+        seen.append(model or settings.openai_model)
+        return {"intent": "unclear", "confidence": 0.3} if (model or settings.openai_model) == settings.openai_model \
+            else {"intent": "taken", "status": "taken", "medicine_id": 1, "confidence": 0.9}
+    def gm(*a, **k):
+        seen.append("gemini"); return {"intent": "unclear", "confidence": 0.2}
+    monkeypatch.setattr(llm, "module", lambda n: type("M", (), {"generate_json": staticmethod(oa if n == "openai" else gm)}))
+    r = nlu.classify("woh wali le li thi shayad", CTX)
+    assert r.status == "taken" and seen == [settings.openai_model, settings.openai_escalation_model]

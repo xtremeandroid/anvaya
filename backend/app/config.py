@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     gemini_tts_model: str = ""  # empty = browser voice (no TTS model on current AI Studio keys)
     openai_api_key: str | None = None
     openai_model: str = "gpt-5.4-nano"             # cheapest that classified our Hindi answers correctly
+    openai_escalation_model: str = "gpt-5.4-mini"  # asked when nano is unsure (fast; Gemini is often overloaded)
+    nlu_budget_s: float = 6.0                      # stop escalating after this; the patient is waiting
     openai_stt_model: str = "gpt-4o-transcribe"    # cheapest that got misheard Hindi right (with question context)
     openai_tts_model: str = "gpt-4o-mini-tts"
     openai_tts_voice: str = "coral"

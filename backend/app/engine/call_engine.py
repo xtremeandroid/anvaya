@@ -119,6 +119,10 @@ class CallEngine:
         if status is None:
             return self._low_confidence(text)
         self._save_dose(m, status)
+        if status in ("missed", "partial") and r.reason:
+            # "Nahi li, khatam ho gayi thi": the reason is already said — don't ask "Kyun reh gayi?"
+            self.state["cur"] = {"step": "reason", "med": m.id}
+            return self._on_reason(text, r)
         if status in ("missed", "partial"):
             self.state["queue"].insert(0, {"step": "reason", "med": m.id})
         elif status == "pending":
@@ -144,6 +148,8 @@ class CallEngine:
                         f"{m.brand} missed — reports {sym.replace('_', ' ')}: \"{r.translation_en or text}\"")
         elif reason == "ran_out":
             self._alert("high", "ran_out", f"{m.brand} has run out — dose missed. Please arrange a refill.")
+            m.stock = 0  # they just told us: no pill-count question for it later in this call
+            self.state["queue"] = [q for q in self.state["queue"] if not (q["step"] == "stock" and q["med"] == m.id)]
             self._say("ran_out_ok")
             return self._next()
         self._ack(r)
@@ -349,7 +355,13 @@ class CallEngine:
             self._say(fallback)
         return False
 
+    TELLS_FAMILY = {"extra_noted", "unclear_saved", "ran_out_ok"}
+
     def _say(self, key: str, **kw_):
+        if key in self.TELLS_FAMILY:
+            if any("bata dungi" in p[0] or "sangte" in p[0] or "சொல்லிடுறேன்" in p[0] or "let your" in p[0]
+                   for p in self._prefix):
+                return  # already told them we'll inform the family in this reply
         self._prefix.append(T.line(self.lang, key, **self._common(), **kw_))
 
     def _emit(self, key: str, ended: bool = False, **kw_) -> TurnOut:

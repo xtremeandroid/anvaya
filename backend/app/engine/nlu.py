@@ -1,9 +1,11 @@
 """classify(): Gemini strict JSON first, keyword classifier on any failure.
 Red-flag detection is always unioned in from keywords — it never depends on the LLM."""
 import logging
+import time
 
 from pydantic import ValidationError
 
+from app.config import settings
 from app.engine import keywords as kw
 from app.providers import ProviderError, gemini, llm
 from app.schemas import NLUContext, NLUResult
@@ -113,9 +115,19 @@ def _understand(text: str, ctx: NLUContext) -> NLUResult | None:
     best: NLUResult | None = None
     if (text or "").strip():
         prompt = _prompt(text, ctx)
+        attempts = []
         for name in llm.usable():
+            attempts.append((name, None))
+            if name == "openai" and settings.openai_escalation_model:
+                attempts.append((name, settings.openai_escalation_model))  # stronger OpenAI model before others
+        started = time.monotonic()
+        for i, (name, model) in enumerate(attempts):
+            if i and time.monotonic() - started > settings.nlu_budget_s:
+                log.info("nlu: time budget spent, not asking %s", name)
+                break
             try:
-                data = llm.module(name).generate_json(prompt, NLUResult)
+                kw_ = {"model": model} if model else {}
+                data = llm.module(name).generate_json(prompt, NLUResult, **kw_)
                 if isinstance(data, dict) and data.get("confidence") is None:
                     data["confidence"] = 0.7
                 r = NLUResult.model_validate(data)

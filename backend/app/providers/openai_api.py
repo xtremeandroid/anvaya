@@ -60,11 +60,12 @@ def tts(text: str, language: str) -> bytes:
         raise ProviderError(f"openai tts: {e}") from e
 
 
-def _chat(prompt: str, timeout: float, response_format: dict | None = None) -> str:
+def _chat(prompt: str, timeout: float, response_format: dict | None = None, model: str | None = None) -> str:
     if not available():
         raise ProviderError("openai unavailable")
-    body = {"model": settings.openai_model, "messages": [{"role": "user", "content": prompt}]}
-    if settings.openai_model.startswith("gpt-5"):
+    model = model or settings.openai_model
+    body = {"model": model, "messages": [{"role": "user", "content": prompt}]}
+    if model.startswith("gpt-5"):
         body["reasoning_effort"] = "none"  # classification, not reasoning: fastest and cheapest
     if response_format:
         body["response_format"] = response_format
@@ -75,11 +76,11 @@ def _chat(prompt: str, timeout: float, response_format: dict | None = None) -> s
         raise ProviderError(f"openai chat: {e}") from e
 
 
-def generate_json(prompt: str, schema, timeout: float = 10.0) -> dict:
+def generate_json(prompt: str, schema, timeout: float = 10.0, model: str | None = None) -> dict:
     from app.providers.gemini import _clean_schema
     fmt = {"type": "json_schema", "json_schema": {"name": "result", "schema": _clean_schema(schema), "strict": False}}
     try:
-        return json.loads(_chat(prompt, timeout, fmt))
+        return json.loads(_chat(prompt, timeout, fmt, model=model))
     except json.JSONDecodeError as e:
         raise ProviderError(f"openai bad json: {e}") from e
 

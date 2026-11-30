@@ -87,3 +87,27 @@ def test_side_remark_without_llm_still_noted_with_fixed_line(db, kamla):
     t = e.handle("haan le li par ghutne mein dard hai")   # keywords: taken + knee pain
     assert "bete ko bata dungi" in t.line and "neend" in t.line
     assert db.query(Symptom).filter_by(call_id=c.id, kind="concern").count() == 1
+
+
+def test_reason_given_with_the_miss_is_not_asked_again(db, kamla):
+    c, e, _ = start(db, kamla, slot="morning")
+    e.handle("haan bolo"); e.handle("haan le li")
+    t = e.handle("nahi li, khatam ho gayi thi")
+    assert "Kyun reh gayi" not in t.line and "Thyroxine" in t.line
+    assert db.query(Alert).filter_by(call_id=c.id, type="ran_out").count() == 1
+
+
+def test_family_is_mentioned_once_per_turn(db, kamla, monkeypatch):
+    c, e, _ = start(db, kamla)
+    e.handle("haan bolo")
+    monkeypatch.setattr(nlu, "classify", lambda text, ctx: NLUResult(intent="off_topic", confidence=0.9, extra="something"))
+    e.handle("kuch aur baat")
+    t = e.handle("kuch aur baat phir se")
+    assert t.line.count("bata dungi") <= 1
+
+
+def test_ran_out_medicine_is_not_asked_for_a_pill_count(db, kamla):
+    c, e, _ = start(db, kamla, slot="morning")          # Amlodipine is low on stock -> normally a count question
+    lines = [e.handle(a).line for a in ["haan bolo", "haan le li", "nahi li, khatam ho gayi thi", "haan le li", "theek", "theek"]]
+    assert not any("Kitni goliyan" in l for l in lines)
+    assert db.query(Medicine).filter_by(patient_id=kamla.id, brand="Amlodipine").one().stock == 0

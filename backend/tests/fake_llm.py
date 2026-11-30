@@ -318,7 +318,9 @@ def classify_keywords(text: str, ctx: NLUContext) -> NLUResult:
             return NLUResult(intent="correction", medicine_id=mid, status=st, confidence=0.85, **base)
         if st:
             intent = {"taken": "taken", "missed": "not_taken", "partial": "partial", "pending": "pending"}[st]
-            return NLUResult(intent=intent, medicine_id=mid or ctx.current_medicine_id, status=st, confidence=0.9, **base)
+            why = next((k for k, words in REASONS.items() if _has(t, words)), None) if st in ("missed", "partial") else None
+            return NLUResult(intent=intent, medicine_id=mid or ctx.current_medicine_id, status=st, reason=why,
+                             confidence=0.9, **base)
         if flags:
             return NLUResult(intent="concern", confidence=0.9, **base)
         return NLUResult(intent="unclear", status="unclear", confidence=0.3, **base)
