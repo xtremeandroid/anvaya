@@ -3,6 +3,10 @@ os.environ.setdefault("DATABASE_URL", "sqlite://")
 os.environ["GEMINI_API_KEY"] = ""
 os.environ["SARVAM_API_KEY"] = ""
 os.environ["OPENAI_API_KEY"] = ""
+# tests must not depend on the developer's .env provider switch: pin the defaults
+os.environ["STT_PROVIDERS"] = "sarvam,gemini,openai"
+os.environ["TTS_PROVIDERS"] = "sarvam,gemini,openai"
+os.environ["LLM_PROVIDERS"] = "gemini,openai"
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
