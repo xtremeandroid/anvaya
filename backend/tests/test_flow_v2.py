@@ -1,0 +1,89 @@
+"""Shorter, more human call: no end-of-call read-back, pills always described, side remarks noted + acknowledged."""
+import pytest
+
+from app import clock
+from app.engine import nlu
+from app.engine.call_engine import CallEngine
+from app.models import Alert, Call, DoseEvent, Medicine, Patient, Symptom
+from app.schemas import NLUResult
+from app.seed import seed
+
+
+@pytest.fixture
+def kamla(db):
+    seed(db)
+    return db.query(Patient).filter_by(name="Kamla Sharma").one()
+
+
+def start(db, p, slot="evening"):
+    c = Call(patient_id=p.id, direction="outbound", slot=slot, status="ringing", attempt=1, state={}, transcript=[])
+    db.add(c); db.commit()
+    e = CallEngine(db, c)
+    return c, e, e.start()
+
+
+def test_call_ends_after_last_question_without_read_back(db, kamla):
+    c, e, _ = start(db, kamla)
+    for a in ["haan bolo", "haan le li", "theek"]:
+        t = e.handle(a)
+    t = e.handle("theek")
+    assert t.ended and c.outcome == "completed"
+    assert "Maine likha" not in t.line and "sahi hai" not in t.line.lower()
+    assert t.line.startswith("Bahut achha ji")
+
+
+def test_unclear_dose_reask_still_describes_the_pill(db, kamla):
+    c, e, _ = start(db, kamla)
+    e.handle("haan bolo")
+    t = e.handle("hmm")
+    assert "safed gol goli" in t.line and "Metformin" in t.line
+
+
+def test_correction_readback_describes_the_pill(db, kamla):
+    c, e, _ = start(db, kamla, slot="morning")
+    e.handle("haan bolo"); e.handle("haan le li")
+    t = e.handle("nahi nahi, metformin nahi li")
+    assert "Metformin, safed gol goli" in t.line
+
+
+def test_every_medicine_line_has_its_look():
+    from app.engine.templates import LINES
+    for lang, table in LINES.items():
+        for key, (text, en) in table.items():
+            if "{brand}" in text:
+                assert "{look}" in text, f"{lang}.{key} names a medicine without describing it: {text}"
+
+
+def test_side_remark_is_noted_acknowledged_and_call_moves_on(db, kamla, monkeypatch):
+    c, e, _ = start(db, kamla)
+    e.handle("haan bolo")
+    monkeypatch.setattr(nlu, "classify", lambda text, ctx: NLUResult(
+        intent="taken", status="taken", medicine_id=ctx.current_medicine_id, confidence=0.9,
+        symptoms=["knee_pain"], extra="Knee pain since yesterday.", translation_en="Yes, took it; my knee hurts since yesterday.",
+        ack="Achha, ghutne mein dard hai, samajh sakti hoon.", ack_en="I see, your knee hurts."))
+    t = e.handle("haan le li, par kal se ghutne mein dard hai")
+    assert t.line.startswith("Achha, ghutne mein dard hai") and "neend" in t.line       # ack, then next question
+    m = db.query(Medicine).filter_by(patient_id=kamla.id, brand="Metformin").one()
+    assert db.query(DoseEvent).filter_by(medicine_id=m.id, date=clock.now().date(), slot="evening").one().status == "taken"
+    s = db.query(Symptom).filter_by(call_id=c.id, kind="concern").one()
+    assert s.name == "knee_pain" and s.quote_en == "Knee pain since yesterday."
+    assert db.query(Alert).filter_by(call_id=c.id, type="concern").count() == 1
+
+
+def test_off_topic_is_noted_then_question_asked_once_more(db, kamla, monkeypatch):
+    c, e, _ = start(db, kamla)
+    e.handle("haan bolo")
+    monkeypatch.setattr(nlu, "classify", lambda text, ctx: NLUResult(
+        intent="off_topic", confidence=0.9, extra="Grandson is visiting next week.",
+        ack="Achha, pota aa raha hai, yeh toh khushi ki baat hai."))
+    t = e.handle("agle hafte mera pota aa raha hai")
+    assert t.line.startswith("Achha, pota aa raha hai") and "Metformin, safed gol goli" in t.line
+    assert db.query(Symptom).filter_by(call_id=c.id, kind="concern").count() == 1
+
+
+def test_side_remark_without_llm_still_noted_with_fixed_line(db, kamla):
+    c, e, _ = start(db, kamla)
+    e.handle("haan bolo")
+    t = e.handle("haan le li par ghutne mein dard hai")   # keywords: taken + knee pain
+    assert "bete ko bata dungi" in t.line and "neend" in t.line
+    assert db.query(Symptom).filter_by(call_id=c.id, kind="concern").count() == 1

@@ -26,16 +26,11 @@ def _check(r: httpx.Response, what: str) -> httpx.Response:
     return r
 
 
-def stt_prompt(language: str, question: str | None, hints: list[str]) -> str:
-    """Context makes short answers transcribable ("Bhugat chahiye" -> "Bhookh achhi hai")."""
-    script = "Tamil script" if language == "ta" else "plain English" if language == "en" else \
-        "Roman letters (Hinglish, e.g. 'Haan, le li'), not Devanagari"
-    p = f"Phone call with an elderly Indian patient speaking {LANG_NAMES.get(language, 'Hindi')}. Write it in {script}."
-    if question:
-        p += f" Anvaya just asked: {question}"
-    if hints:
-        p += f" Words that may appear: {', '.join(hints[:30])}."
-    return p
+def stt_prompt(language: str) -> str:
+    """Script instruction ONLY. Never put Anvaya's question, example answers or medicine names here:
+    on silence/noise gpt-4o-transcribe echoes prompt content (it returned "Haan, le li." for pure silence)."""
+    script = "Tamil script" if language == "ta" else "plain English" if language == "en" else "Roman letters, not Devanagari"
+    return f"Write the speech in {script}."
 
 
 def transcribe(wav: bytes, language: str, hints: list[str] | None = None, question: str | None = None, **_) -> str:
@@ -44,7 +39,7 @@ def transcribe(wav: bytes, language: str, hints: list[str] | None = None, questi
     try:
         r = httpx.post(f"{BASE}/audio/transcriptions", headers=_headers(), timeout=settings.openai_stt_timeout,
                        data={"model": settings.openai_stt_model, "language": language,
-                             "prompt": stt_prompt(language, question, hints or [])},
+                             "prompt": stt_prompt(language)},
                        files={"file": ("turn.wav", wav, "audio/wav")})
         return (_check(r, "stt").json().get("text") or "").strip()
     except httpx.HTTPError as e:

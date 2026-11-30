@@ -29,19 +29,12 @@ def test_llm_unavailable_without_keys():
     assert not llm.available() and llm.name() == "keywords"
 
 
-def test_stt_openai_first_with_question_context(monkeypatch):
-    monkeypatch.setattr(settings, "stt_providers", "openai,sarvam")
-    seen = {}
-    def tr(wav, lang, hints, question=None):
-        seen["q"] = question
-        return "Bhookh achhi hai."
-    monkeypatch.setattr(openai_api, "available", lambda: True)
-    monkeypatch.setattr(openai_api, "transcribe", tr)
-    monkeypatch.setattr(sarvam, "available", lambda: True)
-    convo = [{"speaker": "anvaya", "text": "Neend kaisi aayi?"}, {"speaker": "patient", "text": "theek"},
-             {"speaker": "anvaya", "text": "Bhookh theek hai?"}]
-    assert speech.stt(b"wav", "hi", [], convo) == ("Bhookh achhi hai.", "openai")
-    assert seen["q"] == "Bhookh theek hai?"
+def test_stt_never_sends_the_question_or_example_answers(monkeypatch):
+    """Primed with "Anvaya asked: ...le li?" or an example like 'Haan, le li', gpt-4o-transcribe returned
+    "Haan, le li." for pure silence/noise 6/6 times — a dose recorded that nobody confirmed."""
+    p = openai_api.stt_prompt("hi")
+    assert "le li" not in p.lower() and "asked" not in p.lower() and "haan" not in p.lower()
+    assert "Tamil script" in openai_api.stt_prompt("ta")
 
 
 def test_stt_falls_back_to_sarvam(monkeypatch):
@@ -55,16 +48,12 @@ def test_stt_falls_back_to_sarvam(monkeypatch):
     assert speech.stt(b"wav", "hi", [], []) == ("haan", "sarvam")
 
 
-def test_stt_prompt_script_per_language():
-    hi = openai_api.stt_prompt("hi", "Bhookh theek hai?", ["Metformin"])
-    assert "Roman" in hi and "Bhookh theek hai?" in hi and "Metformin" in hi
-    assert "Tamil script" in openai_api.stt_prompt("ta", None, [])
 
 
 def test_defaults_are_best_per_task():
     from app.config import Settings
     f = Settings.model_fields
-    assert f["stt_providers"].default == "openai,sarvam,gemini"   # most accurate hearing first
+    assert f["stt_providers"].default == "sarvam,openai,gemini"   # Sarvam: returns nothing on noise (no invented answers)
     assert f["tts_providers"].default == "sarvam,openai,gemini"   # natural Indian voices first
     assert f["llm_providers"].default == "openai,gemini"
 

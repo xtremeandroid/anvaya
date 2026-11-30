@@ -96,7 +96,3 @@ export const BCP47: Record<string, string> = { hi: "hi-IN", ta: "ta-IN", mr: "mr
 export type Ack = { text: string; audio_b64: string | null; provider: string | null };
 export const getAcks = (lang: string) => j<{ items: Ack[] }>(`/ack/${lang}`).then((r) => r.items).catch(() => [] as Ack[]);
 
-export const PROVIDER_LABEL: Record<string, string> = {
-  sarvam: "Sarvam AI", gemini: "Gemini", openai: "OpenAI", browser: "Browser", keywords: "keywords",
-};
-export const providerLabel = (p?: string | null) => (p ? PROVIDER_LABEL[p] || p : "Browser");

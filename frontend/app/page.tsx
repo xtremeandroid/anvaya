@@ -1,16 +1,14 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { getPatients, getProviders, LANG_NAME, providerLabel, type Patient, type Providers } from "@/lib/api";
+import { getPatients, LANG_NAME, type Patient } from "@/lib/api";
 import Icon from "@/components/Icon";
 
 export default function Home() {
   const [patients, setPatients] = useState<Patient[]>([]);
-  const [prov, setProv] = useState<Providers | null>(null);
   const [err, setErr] = useState(false);
   useEffect(() => {
     getPatients().then(setPatients).catch(() => setErr(true));
-    getProviders().then(setProv).catch(() => {});
   }, []);
 
   return (
@@ -28,16 +26,6 @@ export default function Home() {
         Anvaya calls elderly patients in their own language, checks each medicine by name and look, records why doses
         were missed, symptoms and stock, and tells their family the same day. Patients only speak — no app, no typing.
       </p>
-      {prov && (
-        <dl className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-[13px]">
-          <div className="flex items-center gap-2"><dt className="text-zinc-500">Listening</dt>
-            <dd className="font-medium text-zinc-800">{prov.stt.length ? prov.stt.map(providerLabel).join(" → ") : "Browser"}</dd></div>
-          <div className="flex items-center gap-2"><dt className="text-zinc-500">Voice</dt>
-            <dd className="font-medium text-zinc-800">{providerLabel(prov.tts)}</dd></div>
-          <div className="flex items-center gap-2"><dt className="text-zinc-500">Understanding</dt>
-            <dd className="font-medium text-zinc-800">{providerLabel(prov.nlu)}</dd></div>
-        </dl>
-      )}
       {err && (
         <p className="mt-8 flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           <Icon name="alert" size={16} className="mt-0.5" />

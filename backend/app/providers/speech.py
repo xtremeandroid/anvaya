@@ -28,18 +28,12 @@ def tts_provider() -> str:
     return next((n for n in _order(settings.tts_providers) if _tts_ok(n)), "browser")
 
 
-def _last_question(conversation) -> str | None:
-    for t in reversed(conversation or []):
-        if t.get("speaker") == "anvaya":
-            return t.get("text")
-    return None
-
-
 def stt(wav: bytes, language: str, hints: list[str], conversation=None, call_id=None) -> tuple[str, str]:
-    question = _last_question(conversation)
+    # Next provider only on an error — NOT when one heard no words: silence passed on to another
+    # model is exactly how an invented "haan le li" would get in.
     for name in stt_providers():
         try:
-            return MODULES[name].transcribe(wav, language, hints, question=question), name
+            return MODULES[name].transcribe(wav, language, hints), name
         except ProviderError as e:
             log.warning("%s STT failed, trying next: %s", name, e)
     raise ProviderError("no_server_stt")

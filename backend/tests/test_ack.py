@@ -63,7 +63,7 @@ def test_engine_speaks_safe_ack_then_scripted_question(db, kamla, monkeypatch):
         intent="wellbeing", wellbeing_ok=False, confidence=0.9, translation_en="No appetite today.",
         ack="Achha, aaj bhookh kam lagi.", ack_en="I see, less appetite today."))
     t = e.handle("bhookh nahi lagi aaj")
-    assert t.line == "Achha, aaj bhookh kam lagi. Thoda batayiye, kya pareshani hai?"
+    assert t.line == "Achha, aaj bhookh kam lagi. Kya hua, thoda bataiye?"
     assert "likh liya" not in t.line
 
 
@@ -74,25 +74,11 @@ def test_engine_falls_back_when_ack_unsafe(db, kamla, monkeypatch):
     t = e.handle("bhookh nahi lagi")
     e2 = e.handle("bahut kam khaya")      # followup: no ack at all -> fixed template
     assert "dawai" not in t.line
-    assert e2.line.startswith("Theek hai, likh liya.")
+    assert e2.line.startswith("Ji, samajh gayi.")
 
 
-def test_problem_answers_go_to_ai_for_ack_but_fine_stays_instant(monkeypatch):
-    calls = []
-    monkeypatch.setattr(llm, "available", lambda: True)
-    monkeypatch.setattr(llm, "generate_json", lambda *a, **k: calls.append(1) or {"intent": "wellbeing", "wellbeing_ok": False, "confidence": 0.9})
-    ctx = NLUContext(language="hi", expect="wellbeing", medicines=[MedInfo(id=1, brand="Metformin", generic="m", purpose="sugar", look="x")])
-    nlu.classify("theek", ctx)
-    assert calls == []
-    nlu.classify("bhookh nahi lagi aaj", ctx)
-    nlu.classify("chakkar aata hai isse", ctx.model_copy(update={"expect": "reason"}))
-    assert len(calls) == 2
 
 
-def test_prompt_asks_for_ack_only_on_free_text_steps():
-    ctx = NLUContext(language="hi", expect="reason", question="Kyun reh gayi?")
-    assert "ack" in nlu._prompt("chakkar", ctx)
-    assert "ack:" not in nlu._prompt("haan", ctx.model_copy(update={"expect": "dose"}))
 
 
 def test_patient_reasons_in_their_own_words_are_fine():
@@ -107,3 +93,13 @@ def test_rejects_disrespect_and_stop_advice(text):
 def test_prompt_asks_for_warmth_and_respect():
     p = nlu._prompt("akela lagta hai", NLUContext(language="hi", expect="concern"))
     assert "samajh sakti hoon" in p and "beta" in p
+
+
+@pytest.mark.parametrize("text", ["Aapki himmat ki baat hai, samajh sakti hoon.", "Main aapki beti ko bata dungi.",
+                                  "Achha, kismat ki baat hai."])
+def test_innocent_words_are_not_blocked(text):
+    assert safe_ack(text, "hi", MEDS) == text
+
+
+def test_calling_the_elder_beti_is_blocked():
+    assert safe_ack("Achha beti, samajh gayi.", "hi", MEDS) is None

@@ -19,7 +19,7 @@ BANNED = [
     "theek ho jayega", "ho jayega", "don't worry", "chinta mat", "ghabraiye", "ghya", "kara ", "please",
     "doctor", "daktar", "hospital", "test", "check", "டாக்டர்", "மருத்துவ", "சாப்பிடுங்க", "எடுத்துக்கோங்க",
     # disrespectful for an elder (the patient may call Anvaya "beta"; she must not mirror it)
-    " beta", "beta,", "beti", "bachche",
+    "beta", "bachche",
     # diagnoses / clinical words
     "diabetes", "sugar", "shugar", "bp", "pressure", "thyroid", "cancer", "infection", "heart", "attack", "stroke",
     "tb", "बीमारी", "bimari", "beemari", "சுகர்",
@@ -37,9 +37,24 @@ def safe_ack(text: str | None, lang: str, medicine_names: list[str] = ()) -> str
         return None
     if lang in ("hi", "mr", "en") and (DEVANAGARI.search(t) or TAMIL.search(t)):
         return None
-    low = f" {t.lower()} "
-    if any(b in low for b in BANNED):
+    low = t.lower()
+    if any(_hit(low, b) for b in BANNED) or ADDRESS_BETI.search(low):
         return None
-    if any(m and m.lower() in low for m in medicine_names):
+    if any(m and _hit(low, m.lower()) for m in medicine_names):
         return None
     return t
+
+
+def _hit(low: str, word: str) -> bool:
+    """Latin words must start at a word boundary ("himmat" is not "mat"); suffixes still match
+    ("dawaiyan"). Tamil/other scripts: plain substring."""
+    w = word.strip()
+    if not w:
+        return False
+    if re.match(r"[a-z]", w):
+        return re.search(r"(?<![a-z])" + re.escape(w), low) is not None
+    return w in low
+
+
+# "Achha beti, ..." addresses the elder as a child; "aapki beti ko bata dungi" (their daughter) is fine.
+ADDRESS_BETI = re.compile(r"(?<![a-z])beti(?![a-z])(?!\s+ko)")

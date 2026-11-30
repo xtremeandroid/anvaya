@@ -19,7 +19,7 @@ EXPECT_HELP = {
     "reason": "Patient explains why a dose was missed. intent: reason. reason: forgot | side_effect | ran_out | felt_fine | other. Put side-effect symptoms in symptoms (English, snake_case e.g. dizziness, nausea).",
     "since": "Patient says since when a symptom started. intent: reason. Put the duration text in translation_en.",
     "wellbeing": "Patient describes sleep/appetite/energy. intent: wellbeing. wellbeing_ok: true if fine, false otherwise. Add symptoms if any.",
-    "number": "Patient says a count of tablets. intent: number, value = the number. If unsure, intent unclear.",
+    "number": "Patient says a count of tablets. intent: number, value = the number. If they say they don't know / can't count / will check later, intent dont_know. If you can't tell, intent unclear.",
     "concern": "Patient describes a health concern. intent: concern (or no if they have nothing more to say). List symptoms in English snake_case.",
 }
 
@@ -55,9 +55,15 @@ ACK_SCRIPT = {"hi": "Roman-script Hindi (Hinglish), e.g. 'Achha, aaj bhookh kam 
 
 
 def _ack_rule(ctx: NLUContext) -> str:
+    extra = ("- extra: if the patient said anything BEYOND answering the question (a health complaint, worry, request, "
+             "news), a short English note of just that part; otherwise null.\n")
     if ctx.expect not in ACK_EXPECT:
-        return ""
-    return (f"- ack: what Anvaya (a kind woman; use feminine verb forms) says back first, in {ACK_SCRIPT.get(ctx.language, ACK_SCRIPT['hi'])} "
+        return extra + (f"- ack: ONLY if extra is set: one short warm sentence acknowledging that extra part, in "
+                        f"{ACK_SCRIPT.get(ctx.language, ACK_SCRIPT['hi'])}; same rules as a kind woman speaking to an elder "
+                        "with 'aap' (never beta/beti): max 12 words, no question, no advice or reassurance, no medicine, "
+                        "dose, number, test, doctor or disease; may say she will tell their family. Otherwise null. "
+                        "ack_en: its English translation.\n")
+    return extra + (f"- ack: what Anvaya (a kind woman; use feminine verb forms) says back first, in {ACK_SCRIPT.get(ctx.language, ACK_SCRIPT['hi'])} "
             "ONE short warm sentence, max 12 words: reflect what they said and add a little empathy "
             "(e.g. 'Achha, aaj bhookh kam lagi, samajh sakti hoon.' or 'Yeh sunke bura laga.'). Speak to an elder "
             "respectfully with 'aap' — never call them beta/beti, even if they call you that. "
@@ -67,58 +73,41 @@ def _ack_rule(ctx: NLUContext) -> str:
 
 
 
-FAST_EXPECT = {"yes_no", "dose", "number", "confirm"}
-FAST_MAX_WORDS = 6
-# Free-text answers: keywords decide the next question; translation is filled in later (translate_later).
-LATER_EXPECT = {"reason", "since", "wellbeing", "concern"}
-LATER_MIN_CONF = 0.8
-LATER_MAX_WORDS = 12
-
-
-def _fast_ok(text: str, ctx: NLUContext, r: NLUResult) -> bool:
-    """Short, confident answers that need no English quote are settled by keywords alone.
-
-    Gemini costs 2-7 s per turn; a clear "haan le li" doesn't need it. Anything with a symptom,
-    a concern or a long/ambiguous sentence still goes to the LLM (it also supplies the translation)."""
-    words = len(kw.norm(text).split())
-    if ctx.expect in LATER_EXPECT:
-        # A problem/symptom/concern goes to the LLM when one is configured: it also writes Anvaya's
-        # acknowledgement, so she answers what was said instead of a fixed "likh liya".
-        problem = ctx.expect in ACK_EXPECT and not (ctx.expect == "wellbeing" and r.wellbeing_ok is True)
-        if problem and llm.available():
-            return False
-        return r.intent != "unclear" and r.confidence >= LATER_MIN_CONF and words <= LATER_MAX_WORDS
-    if r.confidence < 0.85 or r.intent in ("unclear", "concern") or r.symptoms:
-        return False
-    if len(kw.norm(text).split()) > FAST_MAX_WORDS:
-        return False
-    return ctx.expect in FAST_EXPECT or (ctx.expect == "wellbeing" and r.wellbeing_ok is True)
+UNDERSTOOD = 0.6  # below this, ask the next model before giving up
 
 
 def classify(text: str, ctx: NLUContext) -> NLUResult:
-    fallback = kw.classify_keywords(text, ctx)
-    if not (text or "").strip():
-        return fallback
-    result = fallback
-    if _fast_ok(text, ctx, fallback):
-        log.info("nlu fast path (%s): %r -> %s", ctx.expect, text, fallback.intent)
-    elif llm.available():
-        try:
-            data = llm.generate_json(_prompt(text, ctx), NLUResult)
-            if isinstance(data, dict) and data.get("confidence") is None:
-                # LLM omitted confidence: borrow the keyword engine's, else a neutral pass
-                data["confidence"] = fallback.confidence if fallback.intent != "unclear" else 0.7
-            result = NLUResult.model_validate(data)
-        except (ProviderError, ValidationError, TypeError, ValueError) as e:
-            log.info("NLU fallback to keywords: %s", e)
-            result = fallback
+    """Every answer is understood by the LLM chain (LLM_PROVIDERS order). If a model is unsure or fails,
+    the next one is asked; if none understands, the engine re-asks the patient.
+    The only fixed rule kept is the emergency safety net (red flags), unioned into every result."""
+    result = _understand(text, ctx) or NLUResult(intent="unclear", confidence=0.0)
     ids = {m.id for m in ctx.medicines}
     if result.medicine_id is not None and result.medicine_id not in ids:
         result.medicine_id = None
-    result.symptoms = list(dict.fromkeys([*kw.detect_red_flags(text), *result.symptoms]))
-    if result.value is None and ctx.expect in ("number", "confirm"):
-        result.value = fallback.value
+    result.symptoms = list(dict.fromkeys([*kw.detect_red_flags(text or ""), *result.symptoms]))
     return result
+
+
+def _understand(text: str, ctx: NLUContext) -> NLUResult | None:
+    """Ask the LLMs in order; stop at the first one that understood. Returns the most confident result."""
+    best: NLUResult | None = None
+    if (text or "").strip():
+        prompt = _prompt(text, ctx)
+        for name in llm.usable():
+            try:
+                data = llm.module(name).generate_json(prompt, NLUResult)
+                if isinstance(data, dict) and data.get("confidence") is None:
+                    data["confidence"] = 0.7
+                r = NLUResult.model_validate(data)
+            except (ProviderError, ValidationError, TypeError, ValueError) as e:
+                log.info("nlu: %s failed, trying next: %s", name, e)
+                continue
+            if best is None or r.confidence > best.confidence:
+                best = r
+            if r.intent != "unclear" and r.confidence >= UNDERSTOOD:
+                break
+            log.info("nlu: %s unsure (%s %.2f), asking next model", name, r.intent, r.confidence)
+    return best
 
 
 def translate(text: str, lang: str) -> str | None:

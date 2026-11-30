@@ -2,8 +2,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  acceptCall, declineCall, endCall, getAcks, getIncoming, getPatient, getProviders, LANG_NAME, PROVIDER_LABEL, providerLabel, sendTurn, startCall,
-  type Ack, type Patient, type Providers, type Turn,
+  acceptCall, declineCall, endCall, getAcks, getIncoming, getPatient, getProviders, LANG_NAME, sendTurn, startCall,
+  type Ack, type Patient, type Turn,
 } from "@/lib/api";
 import { VoiceIO } from "@/lib/audio";
 import { browserSttAvailable, recognizeOnce } from "@/lib/browserSpeech";
@@ -18,19 +18,16 @@ const MODE_LABEL: Record<Mode, string> = {
   speaking: "Anvaya is speaking (you can interrupt)",
   thinking: "Understanding…",
 };
-const PROVIDER_NAME = PROVIDER_LABEL;
 
 export default function CallPage({ params }: { params: { id: string } }) {
   const pid = Number(params.id);
   const [patient, setPatient] = useState<Patient | null>(null);
-  const [prov, setProv] = useState<Providers | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [mode, setMode] = useState<Mode>("thinking");
   const [current, setCurrent] = useState<Turn | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [incoming, setIncoming] = useState<{ id: number; slot: string } | null>(null);
   const [level, setLevel] = useState(0);
-  const [lastStt, setLastStt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const voice = useRef<VoiceIO | null>(null);
   const active = useRef(false);
@@ -41,7 +38,7 @@ export default function CallPage({ params }: { params: { id: string } }) {
 
   useEffect(() => {
     getPatient(pid).then(setPatient).catch(() => setError("Patient not found"));
-    getProviders().then((p) => { setProv(p); serverStt.current = p.stt.length > 0; }).catch(() => {});
+    getProviders().then((p) => { serverStt.current = p.stt.length > 0; }).catch(() => {});
   }, [pid]);
 
   // Poll for an incoming (caregiver-triggered or scheduled) call while idle.
@@ -131,7 +128,6 @@ export default function CallPage({ params }: { params: { id: string } }) {
       if (!next) continue;
       if (next.patient_text !== null && next.patient_text !== undefined) {
         setLines((l) => [...l, { speaker: "patient", text: next!.patient_text || "…", provider: next!.stt_provider }]);
-        setLastStt(next.stt_provider);
       }
       turn = next;
     }
@@ -171,7 +167,6 @@ export default function CallPage({ params }: { params: { id: string } }) {
   };
 
   const lang = patient?.language || "hi";
-  const sttLabel = lastStt ? PROVIDER_NAME[lastStt] : prov?.stt.length ? PROVIDER_NAME[prov.stt[0]] : "Browser";
 
   return (
     <main className="flex min-h-screen flex-col bg-zinc-950 text-zinc-50 [color-scheme:dark]">
@@ -182,14 +177,7 @@ export default function CallPage({ params }: { params: { id: string } }) {
         <span className="truncate text-center text-zinc-300">
           {patient ? <>{`${patient.name}'s phone`} <span className="text-zinc-500">· {patient.city} · {LANG_NAME[lang]}</span></> : ""}
         </span>
-        <span className="flex flex-wrap justify-end gap-1.5 justify-self-end">
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 px-2 py-0.5 text-xs">
-            <Icon name="mic" size={12} className="text-zinc-500" />Listening: <span className="text-zinc-200">{sttLabel}</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 px-2 py-0.5 text-xs">
-            <Icon name="volume" size={12} className="text-zinc-500" />Voice: <span className="text-zinc-200">{providerLabel(prov?.tts)}</span>
-          </span>
-        </span>
+        <span />
       </header>
 
       {error && (
@@ -288,7 +276,6 @@ export default function CallPage({ params }: { params: { id: string } }) {
                   </span>
                   <span className={l.speaker === "anvaya" ? "text-zinc-300" : "text-white"}>
                     {l.text}
-                    {l.speaker === "patient" && l.provider && <span className="ml-2 text-xs text-zinc-600">via {PROVIDER_NAME[l.provider] || l.provider}</span>}
                   </span>
                 </div>
               ))}

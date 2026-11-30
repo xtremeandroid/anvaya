@@ -4,9 +4,9 @@ os.environ["GEMINI_API_KEY"] = ""
 os.environ["SARVAM_API_KEY"] = ""
 os.environ["OPENAI_API_KEY"] = ""
 # tests must not depend on the developer's .env provider switch: pin the defaults
-os.environ["STT_PROVIDERS"] = "sarvam,gemini,openai"
-os.environ["TTS_PROVIDERS"] = "sarvam,gemini,openai"
-os.environ["LLM_PROVIDERS"] = "gemini,openai"
+os.environ["STT_PROVIDERS"] = "sarvam,openai,gemini"
+os.environ["TTS_PROVIDERS"] = "sarvam,openai,gemini"
+os.environ["LLM_PROVIDERS"] = "openai,gemini"
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -14,6 +14,20 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.db import Base, get_db
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "real_nlu: use the real LLM chain (mocked providers) instead of the offline fake")
+
+
+@pytest.fixture(autouse=True)
+def offline_llm(request, monkeypatch):
+    """The app understands answers only with LLMs. Tests use an offline keyword stand-in instead of paid APIs."""
+    if request.node.get_closest_marker("real_nlu"):
+        return
+    from app.engine import nlu
+    from tests.fake_llm import classify_keywords
+    monkeypatch.setattr(nlu, "_understand", lambda text, ctx: classify_keywords(text, ctx))
 
 
 @pytest.fixture

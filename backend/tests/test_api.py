@@ -117,7 +117,7 @@ def test_providers_endpoint(client):
 
 
 def test_ack_lines_per_language(client):
-    for lang, first in [("hi", "Achha."), ("ta", "சரி."), ("mr", "Bara."), ("en", "Okay.")]:
+    for lang, first in [("hi", "Ji."), ("ta", "ம்ம்."), ("mr", "Hmm."), ("en", "Mm.")]:
         r = client.get(f"/ack/{lang}")
         assert r.status_code == 200
         items = r.json()["items"]
@@ -152,7 +152,7 @@ def test_confirmed_speech_with_no_words_reasks(client, db, monkeypatch):
     cid = _start(client, db)
     t = client.post(f"/calls/{cid}/turn", files={"audio": ("a.wav", _wav(), "audio/wav")},
                     data={"speech_score": "0.9"}).json()
-    assert t["line"].startswith("Sirf haan ya na boliye")
+    assert t["line"].startswith("Bas haan ya na bol dijiye")
     t = client.post(f"/calls/{cid}/turn", files={"audio": ("a.wav", _wav(), "audio/wav")},
                     data={"speech_score": "0.2"}).json()
     assert t["line"] == ""

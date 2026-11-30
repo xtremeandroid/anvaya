@@ -16,6 +16,14 @@ def _usable() -> list[str]:
     return [n for n in _order() if MODULES[n].available()]
 
 
+def usable() -> list[str]:
+    return _usable()
+
+
+def module(name: str):
+    return MODULES[name]
+
+
 def available() -> bool:
     return bool(_usable())
 

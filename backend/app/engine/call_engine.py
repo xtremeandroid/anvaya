@@ -24,8 +24,11 @@ LOW_CONF = 0.6
 RED_FLAG_NAMES = set(kw.RED_FLAGS)
 EXPECT = {"greeting": "yes_no", "dose": "dose", "reason": "reason", "since": "since",
           "wellbeing_sleep": "wellbeing", "wellbeing_appetite": "wellbeing", "wellbeing_followup": "concern",
-          "stock": "number", "stock_confirm": "confirm", "close_summary": "yes_no", "which_wrong": "dose",
+          "stock": "number", "stock_confirm": "confirm",
           "greeting_inbound": "concern", "anything_else": "concern"}
+# Steps whose answer is free text about how they feel: a remark there is the answer, not a side note.
+FREE_TEXT_STEPS = {"reason", "since", "wellbeing_sleep", "wellbeing_appetite", "wellbeing_followup",
+                   "greeting_inbound", "anything_else"}
 RED_FLAG_EN = {"chest_pain": "chest pain", "breathlessness": "breathlessness", "fainting": "fainting",
                "confusion": "confusion", "blood_in_cough": "blood in cough", "sugar_high": "high sugar reading",
                "sugar_low": "low sugar reading", "bp_high": "high BP reading", "bp_low": "low BP reading"}
@@ -68,21 +71,38 @@ class CallEngine:
             return self._red_flag_end(flag, text, r)
         if r.intent == "correction" and r.medicine_id and r.status:
             self._apply_correction(r.medicine_id, r.status, kw.detect_slot(text) or self.call.slot)
-            if cur["step"] == "which_wrong":
-                self.state["cur"] = {"step": "close_summary", "med": None}
             return self._ask()
-        if r.intent == "off_topic" and cur["step"] not in ("greeting_inbound", "anything_else", "wellbeing_followup"):
+        self._note_extra(text, r, cur)
+        if r.intent == "off_topic" and cur["step"] not in FREE_TEXT_STEPS:
             if self.state.get("reask", 0) >= 1:   # second time off track: move on, never loop
                 return self._low_confidence(text)
             self.state["reask"] = 1
-            self._say("off_topic")
+            if cur["step"] == "dose":            # ask the unanswered question once more, simply
+                return self._emit("ask_dose_simple", **self._pill(cur["med"]))
             return self._ask()
-        if cur["step"] == "stock" and kw._has(kw.norm(text), kw.UNSURE):
+        if cur["step"] == "stock" and r.intent == "dont_know":
             return self._stock_unknown()
         if confidence < LOW_CONF or r.confidence < LOW_CONF or r.intent == "unclear":
             return self._low_confidence(text)
         self.state["reask"] = 0
         return getattr(self, f"_on_{cur['step']}")(text, r)
+
+    def _note_extra(self, text: str, r: NLUResult, cur: dict) -> None:
+        """Something said beyond the question (knee pain, a worry, news): save it for the family and the
+        doctor report, acknowledge it in one sentence, and let the call carry on."""
+        if cur["step"] in FREE_TEXT_STEPS:
+            return  # there, the remark IS the answer and its handler records it
+        syms = [s for s in r.symptoms if s not in RED_FLAG_NAMES]
+        if not (r.extra or syms or r.intent == "off_topic"):
+            return
+        note = r.extra or r.translation_en or text
+        self._symptom(syms[0] if syms else "note", "concern", text, note)
+        self._alert("normal", "concern", f"Patient mentioned: \"{note}\"")
+        self._ack(r, fallback="extra_noted")
+
+    def _pill(self, med_id) -> dict:
+        m = self._med(med_id)
+        return {"brand": m.brand, "look": m.look(self.lang), "look_en": m.look_en}
 
     # ------------------------------------------------------------------ step handlers
     def _on_greeting(self, text, r: NLUResult):
@@ -124,7 +144,9 @@ class CallEngine:
                         f"{m.brand} missed — reports {sym.replace('_', ' ')}: \"{r.translation_en or text}\"")
         elif reason == "ran_out":
             self._alert("high", "ran_out", f"{m.brand} has run out — dose missed. Please arrange a refill.")
-        self._ack(r, fallback=None)
+            self._say("ran_out_ok")
+            return self._next()
+        self._ack(r)
         return self._next()
 
     def _on_since(self, text, r: NLUResult):
@@ -184,30 +206,6 @@ class CallEngine:
         self._say("unclear_saved")
         return self._next()
 
-    def _on_close_summary(self, text, r: NLUResult):
-        if r.intent == "no":
-            if self.state.get("summary_rejected"):
-                # Second "no": don't interrogate an elderly patient — hand it to the family.
-                done = "; ".join(f"{self._med(int(mid)).brand}: {a['status']}" for mid, a in self.state["answers"].items())
-                self._alert("normal", "unclear", f"Patient said today's summary was wrong twice — please check. Recorded: {done}")
-                self._say("unclear_saved")
-                return self._close()
-            self.state["summary_rejected"] = True
-            ids = list(self.state["answers"].keys())
-            # Only one medicine discussed: ask about it directly instead of "which medicine?"
-            self.state["cur"] = {"step": "which_wrong", "med": int(ids[0]) if len(ids) == 1 else None}
-            return self._ask()
-        return self._close()
-
-    def _on_which_wrong(self, text, r: NLUResult):
-        if r.medicine_id and r.status:
-            if (self.state["answers"].get(str(r.medicine_id)) or {}).get("status") == r.status:
-                return self._close()  # same as already recorded: nothing to change, don't re-read the summary
-            self._apply_correction(r.medicine_id, r.status, kw.detect_slot(text) or self.call.slot)
-            self.state["cur"] = {"step": "close_summary", "med": None}
-            return self._ask()
-        return self._close()
-
     def _on_greeting_inbound(self, text, r: NLUResult):
         return self._concern(text, r)
 
@@ -241,7 +239,7 @@ class CallEngine:
         self.state["reask"] = self.state.get("reask", 0) + 1
         if self.state["reask"] == 1:
             if cur["step"] == "dose":
-                return self._emit("ask_dose_simple", brand=self._med(cur["med"]).brand)
+                return self._emit("ask_dose_simple", **self._pill(cur["med"]))
             if EXPECT.get(cur["step"]) in ("yes_no", "confirm"):
                 self._say("say_yes_no")
             else:
@@ -249,15 +247,13 @@ class CallEngine:
             return self._ask()
         # second miss: never guess
         self.state["reask"] = 0
-        if cur["step"] in ("dose", "which_wrong") and cur["med"]:
+        if cur["step"] == "dose" and cur["med"]:
             m = self._med(cur["med"])
             self._save_dose(m, "unclear")
             self._alert("normal", "unclear", f"Couldn't understand the answer about {m.brand} — marked unclear. Heard: \"{text}\"")
             self._say("unclear_saved")
         if cur["step"] == "greeting":
             self.state["queue"] = self._build_queue()
-        if cur["step"] in ("close_summary", "which_wrong"):
-            return self._close()
         return self._next()
 
     def _red_flag(self, text: str, r: NLUResult) -> str | None:
@@ -282,7 +278,7 @@ class CallEngine:
         if prev and prev.status == "taken" and status != "taken":
             m.stock += 1
         self._save_dose(m, status, slot=slot)
-        self._say("correction_readback", brand=m.brand, status_word=T.STATUS_WORD[self.lang][status],
+        self._say("correction_readback", **self._pill(m.id), status_word=T.STATUS_WORD[self.lang][status],
                   status_en=T.STATUS_WORD["en"][status])
 
     # ------------------------------------------------------------------ flow helpers
@@ -293,8 +289,7 @@ class CallEngine:
             q += [{"step": "wellbeing_sleep", "med": None}, {"step": "wellbeing_appetite", "med": None}]
             # only medicines this call is about — asking about a morning pill in the evening confuses people
             q += [{"step": "stock", "med": m.id} for m in meds if stock.days_left(m) < stock.LOW_DAYS]
-        q.append({"step": "close_summary", "med": None})
-        return q
+        return q  # no end-of-call read-back: corrections are taken any time during the call
 
     def _due_meds(self) -> list[Medicine]:
         recheck = (self.call.state or {}).get("recheck_meds")
@@ -311,8 +306,6 @@ class CallEngine:
         if not q:
             return self._close()
         nxt = q.pop(0)
-        if nxt["step"] == "close_summary" and not self.state["answers"]:
-            return self._close()
         self.state["cur"] = nxt
         self.state["reask"] = 0
         return self._ask()
@@ -321,6 +314,8 @@ class CallEngine:
         nxt = "evening" if self.call.slot == "morning" else "morning"
         hhmm = (self.patient.call_times or {}).get(nxt, "08:00" if nxt == "morning" else "20:00")
         words, words_en = T.time_words(self.lang, nxt, hhmm)
+        if self.lang != "en":  # starts a sentence in hi/mr ("Shaam 8 baje phir baat karenge")
+            words = words[:1].upper() + words[1:]
         return self._end("close_next", outcome="completed", next_time=words, next_time_en=words_en)
 
     def _ask(self) -> TurnOut:
@@ -336,18 +331,12 @@ class CallEngine:
             return self._emit("ask_dose", brand=med.brand, look=med.look(self.lang), look_en=med.look_en)
         if step == "stock":
             return self._emit("ask_stock", brand=med.brand, look=med.look(self.lang), look_en=med.look_en)
-        if step == "which_wrong" and med:
-            return self._emit("ask_dose_check", brand=med.brand)
         if step == "stock_confirm":
             n = self.state["pending_number"]
             return self._emit("confirm_number", number_words=kw.number_words(n, self.lang), number=n)
-        if step == "close_summary":
-            items = [{"brand": self._med(int(mid)).brand, **a} for mid, a in self.state["answers"].items()]
-            s, s_en = T.summary(self.lang, items)
-            return self._emit("close_summary", summary=s, summary_en=s_en)
         key = {"reason": "ask_reason", "since": "ask_since", "wellbeing_sleep": "ask_sleep",
                "wellbeing_appetite": "ask_appetite", "wellbeing_followup": "wellbeing_followup",
-               "which_wrong": "ask_which_wrong", "anything_else": "anything_else"}[step]
+               "anything_else": "anything_else"}[step]
         return self._emit(key)
 
     def _ack(self, r: NLUResult, fallback: str | None = "noted") -> bool:

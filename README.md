@@ -32,8 +32,8 @@ Reset the demo data: `docker compose down -v && docker compose up --build`.
 
 ## Environment variables
 
-All are **optional**. With no keys, Anvaya still runs end to end: the browser listens (Chrome Web Speech) and speaks,
-and a deterministic keyword engine understands answers.
+**At least one AI key is required** (`OPENAI_API_KEY` or `GEMINI_API_KEY`): answers are understood only by an LLM.
+`SARVAM_API_KEY` is strongly recommended for listening and voice; without it the browser listens and speaks.
 
 | Variable | Used for | Get it |
 |---|---|---|
@@ -42,15 +42,15 @@ and a deterministic keyword engine understands answers.
 | `GEMINI_MODEL` | override (default `gemini-3.1-flash-lite`; falls back to other Flash models automatically when one is overloaded) | |
 | `GEMINI_TTS_MODEL` | optional: a Gemini TTS model name, if your key has one. Empty = Anvaya speaks with the browser voice | |
 | `OPENAI_API_KEY` | **OpenAI** (optional, alternative to the above): speech-to-text `gpt-4o-transcribe` (given Anvaya's question as context), voice `gpt-4o-mini-tts`, understanding `gpt-5.4-nano` | https://platform.openai.com/api-keys |
-| `STT_PROVIDERS` / `TTS_PROVIDERS` / `LLM_PROVIDERS` | **Provider switch**, tried in order, comma-separated from `sarvam`, `openai`, `gemini`. Defaults (best per task from real Hindi calls): `openai,sarvam,gemini` / `sarvam,openai,gemini` / `openai,gemini` — OpenAI hears best (6 s cap, then Sarvam), Sarvam sounds most natural, OpenAI understands reliably. E.g. `STT_PROVIDERS=openai` to use only OpenAI. A provider without its key is skipped. | |
+| `STT_PROVIDERS` / `TTS_PROVIDERS` / `LLM_PROVIDERS` | **Provider switch**, tried in order, comma-separated from `sarvam`, `openai`, `gemini`. Defaults (best per task from real Hindi calls): `sarvam,openai,gemini` / `sarvam,openai,gemini` / `openai,gemini`. Sarvam listens first because it returns nothing on silence/noise — OpenAI transcription invents answers ("Haan, le li") from any prompt context, so it is only a fallback. Sarvam has the most natural Indian voices; OpenAI `gpt-5.4-nano` understands answers, asking the next model when unsure. E.g. `STT_PROVIDERS=openai` to use only OpenAI. A provider without its key is skipped. | |
 
 Check what is active: `curl localhost:8000/health/providers`. The call screen also shows badges ("Listening: Sarvam AI · Voice: Sarvam AI").
 
 **Fallback chain** (the spec's "STT or LLM failure" rule; order set by the provider switch above — defaults shown):
 - Listening: Sarvam `saaras:v3` (romanized Hindi/Marathi, Tamil script) → Gemini audio → browser speech recognition
-- Understanding: Gemini strict JSON → keyword classifier (Hindi/Tamil/Marathi/English, numbers in words)
+- Understanding: LLM chain (OpenAI → Gemini); if one model is unsure the next is asked, else Anvaya re-asks. A fixed emergency check (red-flag phrases, dangerous sugar/BP readings) runs on every answer regardless.
 - Voice: Sarvam `bulbul:v3` (cached per line) → Gemini TTS if `GEMINI_TTS_MODEL` is set → browser speech synthesis
-- Red-flag detection **always** runs on keywords too, so it never depends on an LLM.
+- The emergency check (red-flag phrases, dangerous sugar/BP readings) is a fixed rule that runs on every answer, so it never depends on an LLM.
 
 ## How it works
 
@@ -58,7 +58,7 @@ Check what is active: `curl localhost:8000/health/providers`. The call screen al
 Browser (Next.js)                         FastAPI                               Postgres
  phone screen: mic + VAD + barge-in ──▶ /calls/{id}/turn  (16 kHz WAV)
    plays Anvaya's voice ◀────────────    STT: Sarvam → Gemini → (browser)
- family dashboard / doctor report ──▶   NLU: Gemini JSON → keywords
+ family dashboard / doctor report ──▶   NLU: OpenAI → Gemini (+ fixed emergency check)
                                          CallEngine (deterministic script) ──▶ dose_events, symptoms,
                                          TTS: Sarvam → (browser)                alerts, calls, medicines
 ```

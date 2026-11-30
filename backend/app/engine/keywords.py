@@ -1,10 +1,9 @@
-"""Deterministic, key-free understanding. Used when Gemini is unavailable or fails, and
-red-flag detection always runs here regardless of the LLM."""
+"""Fixed rules the app keeps on purpose (everything else is understood by the LLM chain in nlu.py):
+- emergency safety net: red-flag phrases and out-of-range sugar/BP readings, checked on every answer
+  so an emergency is never missed because of a mistranscription or an LLM hiccup;
+- number words, so Anvaya can say a count back ("Das goliyan");
+- spotting "subah"/"shaam" in a correction."""
 import re
-
-from rapidfuzz import fuzz
-
-from app.schemas import MedInfo, NLUContext, NLUResult
 
 # --------------------------------------------------------------------------- helpers
 
@@ -33,60 +32,7 @@ def _find(text: str, words) -> int:
     return best
 
 
-def _clauses(text: str) -> list[str]:
-    parts = [p.strip() for p in re.split(r"[,.;!?।]+|\.\.\.|\s-\s", text or "") if p.strip()]
-    return parts or [""]
 
-
-# --------------------------------------------------------------------------- vocab
-YES = ["haan", "han", "haa", "ha", "haanji", "hanji", "ji haan", "ji", "bilkul", "theek hai", "thik hai", "bolo", "boliye",
-       "chalo", "ho", "hoy", "yes", "yeah", "yep", "ok", "okay", "sure", "correct", "sahi", "sahi hai", "barobar",
-       "ஆமா", "ஆமாம்", "சரி", "சொல்லுங்க", "aama", "aamam", "seri", "sari", "சரியா", "correct"]
-# Agreement that's a clear "yes" to a question, but too vague to record a dose taken ("hmm" may mean "thinking").
-SOFT_YES = ["hmm", "hm", "hmmm", "achha", "acha", "accha", "achchha", "acchha"]
-NO = ["nahi", "nahin", "nai", "na", "nako", "no", "not", "never", "illai", "illa", "இல்லை", "இல்ல", "வேண்டாம்",
-      "சாப்பிடல", "galat", "chukiche"]
-LATER = ["baad mein", "baad me", "bad me", "abhi nahi", "thodi der", "thodi der baad", "nantar", "later",
-         "not now", "busy", "அப்புறம்", "பிறகு", "aprom", "appuram", "apram"]
-TAKEN = ["le li", "le liya", "leli", "lili", "lily", "li", "liya", "li thi", "kha li", "kha liya", "khayi", "khaa li", "ghetli", "ghetla",
-         "ghetle", "took", "taken", "take it", "took it", "had it", "sapten", "saptten", "saapten",
-         "சாப்பிட்டேன்", "போட்டுட்டேன்", "எடுத்துட்டேன்", "போட்டேன்", "சாப்டேன்"]
-PENDING = ["abhi leta", "abhi leti", "abhi lunga", "abhi lungi", "le leta", "le leti", "le lunga", "le lungi",
-           "abhi le", "abhi khata", "abhi khati", "will take", "taking now", "take now", "going to take", "atta ghete",
-           "இப்போ சாப்பிடுறேன்", "சாப்பிடுறேன்", "இப்ப போடுறேன்", "ippo saapdaren"]
-UNSURE = ["pata nahi", "pata nahin", "yaad nahi", "yaad nahin", "maloom nahi", "malum nahi", "don't know", "dont know",
-          "not sure", "theriyala", "தெரியல", "தெரியாது", "mahit nahi", "athavat nahi"]
-PARTIAL = ["ek hi", "aadhi", "adhi", "aadha", "half", "only one", "one only", "ardhi", "ekach", "பாதி", "ஒன்னு தான்", "ஒன்று மட்டும்"]
-CORRECTION = ["nahi nahi", "nahin nahin", "galat", "maine galat", "actually", "sorry", "wait", "ruko", "matlab",
-              "இல்லை இல்லை", "illa illa", "thamba", "nahi nahi nahi"]
-
-REASONS = {
-    "side_effect": ["chakkar", "ulti", "matli", "pet dard", "pet mein dard", "sir dard", "sar dard", "kamzori",
-                    "ghabrahat", "side effect", "takleef hoti", "takleef", "jalan", "khujli", "dizzy", "dizziness",
-                    "nausea", "vomit", "headache", "weak", "தலை சுத்து", "தலைசுற்றல்", "தலை சுற்று", "வாந்தி",
-                    "குமட்டல்", "வயிறு வலி", "வயிற்று வலி", "தலைவலி", "சோர்வு", "malmal", "tras"],
-    "forgot": ["bhool", "bhul", "yaad nahi", "yaad hi nahi", "dhyan nahi", "visar", "forgot", "forget", "மறந்து", "மறந்துட்டேன்", "marandhu"],
-    "ran_out": ["khatam", "nahi thi", "nahi bachi", "nahi hai ghar", "sampli", "sample", "ran out", "finished", "over ho",
-                "தீர்ந்து", "தீர்ந்துடுச்சு", "இல்லாம போச்சு", "theernthu"],
-    "felt_fine": ["theek lag", "thik lag", "theek tha", "theek thi", "zaroorat nahi", "jarurat nahi", "achha lag",
-                  "bara vatla", "felt fine", "feel fine", "felt okay", "felt good", "நல்லா இருந்தது", "தேவையில்லை", "nalla irundhuchu"],
-}
-SYMPTOMS = {
-    "dizziness": ["chakkar", "dizzy", "dizziness", "sir ghoom", "sir ghoomta", "sar ghoom", "ghoomta", "தலை சுத்து", "தலைசுற்றல்", "தலை சுற்று"],
-    "nausea": ["ulti", "matli", "nausea", "vomit", "வாந்தி", "குமட்டல்"],
-    "stomach_pain": ["pet dard", "pet mein dard", "pet kharab", "acidity", "gas", "jalan", "stomach", "வயிறு வலி", "வயிற்று வலி", "pot dukh"],
-    "headache": ["sir dard", "sar dard", "headache", "தலைவலி", "doke dukh"],
-    "weakness": ["kamzori", "weak", "weakness", "thakaan", "சோர்வு", "ashakt"],
-    "knee_pain": ["ghutne", "ghutna", "knee", "முட்டி", "gudghe"],
-    "poor_sleep": ["neend nahi", "neend kam", "so nahi", "jhop nahi", "தூக்கம் இல்லை", "தூக்கம் வரல", "couldn't sleep"],
-    "low_appetite": ["bhookh nahi", "bhook nahi", "bhookh kam", "bhuk nahi", "பசி இல்லை", "பசிக்கல", "no appetite"],
-    "swelling": ["sujan", "soojan", "swelling", "வீக்கம்"],
-    "palpitations": ["ghabrahat", "dhadkan", "palpitation", "படபடப்பு"],
-}
-WELL_OK = ["theek", "thik", "achha", "acchi", "achhi", "badhiya", "badiya", "bdiya", "badhia", "badia", "badhiyaa", "sahi", "fine", "good", "ok", "okay", "well",
-           "changli", "chaangli", "bari", "nalla", "நல்லா", "பரவாயில்லை", "சரி", "நன்றாக"]
-WELL_BAD = ["nahi", "nahin", "kam", "kharab", "bura", "buri", "problem", "takleef", "bad", "poor", "not", "illai",
-            "இல்லை", "கம்மி", "சரியில்ல", "வரல", "bekar", "pareshan"]
 
 RED_FLAGS = {
     "chest_pain": ["seene mein dard", "seene me dard", "sine mein dard", "seena dard", "chhati mein dard", "chhati me dard",
@@ -189,11 +135,6 @@ def detect_red_flags(text: str) -> list[str]:
     return [k for k, words in RED_FLAGS.items() if _has(t, words)]
 
 
-def detect_symptoms(text: str) -> list[str]:
-    t = norm(text)
-    return [k for k, words in SYMPTOMS.items() if _has(t, words)]
-
-
 def detect_slot(text: str) -> str | None:
     t = norm(text)
     for slot, words in SLOT_WORDS.items():
@@ -237,137 +178,3 @@ def reading_out_of_limits(text: str, value: float | None, limits: dict) -> str |
                 return "bp_low"
     return None
 
-
-def fuzzy_medicine(text: str, meds: list[MedInfo]) -> tuple[int | None, float]:
-    t = norm(text)
-    best_id, best = None, 0.0
-    for m in meds:
-        for cand in [m.brand, m.generic, m.purpose, m.look, *m.aliases]:
-            c = norm(cand)
-            if not c:
-                continue
-            if len(c) < 4:
-                score = 100.0 if _has(t, [c]) else 0.0
-            else:
-                score = fuzz.partial_ratio(c, t) if len(t) >= len(c) else fuzz.ratio(c, t)
-            if score > best:
-                best_id, best = m.id, score
-    return best_id, best / 100
-
-
-def dose_status(text: str) -> str | None:
-    """Status from the last clause (patients self-correct mid-sentence)."""
-    t = norm(text)
-    if _has(t, UNSURE):
-        return None
-    if _has(t, LATER):
-        return "pending"
-    for clause in reversed(_clauses(text)):
-        c = norm(clause)
-        if not c:
-            continue
-        if _has(c, PENDING):
-            return "pending"
-        if _has(c, PARTIAL):
-            return "partial"
-        if _has(c, NO):
-            return "missed"
-        if _has(c, TAKEN) or _has(c, YES):
-            return "taken"
-    return None
-
-
-def yes_no(text: str, soft: bool = False) -> str | None:
-    """soft=True also accepts "hmm"/"achha" (questions and read-back confirmations, never doses)."""
-    t = norm(text)
-    yes_words = YES + TAKEN + (SOFT_YES if soft else [])
-    if _has(t, LATER):
-        return "later"
-    for clause in reversed(_clauses(text)):
-        c = norm(clause)
-        if not c:
-            continue
-        no_i, yes_i = _find(c, NO), _find(c, yes_words)
-        if no_i >= 0 and no_i >= yes_i:
-            return "no"
-        if yes_i >= 0:
-            return "yes"
-    return None
-
-
-# --------------------------------------------------------------------------- classifier
-
-def classify_keywords(text: str, ctx: NLUContext) -> NLUResult:
-    t = norm(text)
-    flags = detect_red_flags(t)
-    syms = list(dict.fromkeys(flags + detect_symptoms(t)))
-    base = dict(symptoms=syms)
-    if not t:
-        return NLUResult(intent="unclear", confidence=0.0, **base)
-
-    mid, mscore = fuzzy_medicine(t, ctx.medicines) if ctx.medicines else (None, 0.0)
-    mid = mid if mscore >= 0.8 else None
-    value = parse_number(t, ctx.language)
-
-    if ctx.expect == "dose":
-        st = dose_status(t)
-        if mid and _has(t, CORRECTION) and st:
-            return NLUResult(intent="correction", medicine_id=mid, status=st, confidence=0.85, **base)
-        if st:
-            intent = {"taken": "taken", "missed": "not_taken", "partial": "partial", "pending": "pending"}[st]
-            return NLUResult(intent=intent, medicine_id=mid or ctx.current_medicine_id, status=st, confidence=0.9, **base)
-        if flags:
-            return NLUResult(intent="concern", confidence=0.9, **base)
-        return NLUResult(intent="unclear", status="unclear", confidence=0.3, **base)
-
-    if ctx.expect in ("yes_no", "confirm"):
-        if ctx.expect == "confirm" and value is not None and yes_no(t, soft=True) is None:
-            return NLUResult(intent="number", value=value, confidence=0.85, **base)
-        yn = yes_no(t, soft=True)
-        if mid and _has(t, CORRECTION):
-            st = dose_status(t)
-            if st:
-                return NLUResult(intent="correction", medicine_id=mid, status=st, confidence=0.85, **base)
-        if yn:
-            return NLUResult(intent=yn, confidence=0.9, **base)
-        if flags:
-            return NLUResult(intent="concern", confidence=0.9, **base)
-        return NLUResult(intent="unclear", confidence=0.3, **base)
-
-    if ctx.expect == "reason":
-        for reason, words in REASONS.items():
-            if _has(t, words):
-                return NLUResult(intent="reason", reason=reason, confidence=0.85, **base)
-        side = [s for s in syms if s not in ("poor_sleep", "low_appetite") and s not in RED_FLAGS]
-        if side:  # any bodily complaint given as the reason = side effect
-            return NLUResult(intent="reason", reason="side_effect", confidence=0.8, **base)
-        if len(t.split()) >= 3:
-            return NLUResult(intent="reason", reason="other", confidence=0.65, **base)
-        return NLUResult(intent="unclear", confidence=0.4, **base)
-
-    if ctx.expect == "since":
-        return NLUResult(intent="reason", value=value, confidence=0.8, **base)
-
-    if ctx.expect == "wellbeing":
-        bad, ok = _find(t, WELL_BAD), _find(t, WELL_OK)
-        if bad >= 0 or (syms and ok < 0):
-            return NLUResult(intent="wellbeing", wellbeing_ok=False, confidence=0.85, **base)
-        if ok >= 0:
-            return NLUResult(intent="wellbeing", wellbeing_ok=True, confidence=0.85, **base)
-        # "Bhookh theek hai?" — a plain "haan"/"ji"/"bilkul" is a fine answer too
-        yn = yes_no(t, soft=True)
-        if yn in ("yes", "no"):
-            return NLUResult(intent="wellbeing", wellbeing_ok=(yn == "yes"), confidence=0.85, **base)
-        return NLUResult(intent="unclear", confidence=0.4, **base)
-
-    if ctx.expect == "number":
-        if value is not None:
-            return NLUResult(intent="number", value=value, confidence=0.9, **base)
-        return NLUResult(intent="unclear", confidence=0.3, **base)
-
-    # concern
-    if yes_no(t) == "no" and len(t.split()) <= 3:
-        return NLUResult(intent="no", confidence=0.85, **base)
-    if _has(t, ["bas", "kuch nahi", "nothing", "that's all", "athuthaan", "அவ்வளவுதான்", "vere onnum illa", "வேற ஒன்னும் இல்ல"]):
-        return NLUResult(intent="no", confidence=0.85, **base)
-    return NLUResult(intent="concern", value=value, confidence=0.8, **base)

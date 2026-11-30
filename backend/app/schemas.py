@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 # ---------- NLU ----------
 Intent = Literal["yes", "no", "later", "taken", "not_taken", "partial", "pending", "reason", "wellbeing",
-                 "number", "correction", "concern", "off_topic", "unclear"]
+                 "number", "correction", "concern", "off_topic", "dont_know", "unclear"]
 Status = Literal["taken", "missed", "partial", "pending", "unclear"]
 Reason = Literal["forgot", "side_effect", "ran_out", "felt_fine", "other"]
 Expect = Literal["yes_no", "dose", "reason", "since", "wellbeing", "number", "confirm", "concern"]
@@ -20,6 +20,7 @@ class NLUResult(BaseModel):
     confidence: float = 0.0
     wellbeing_ok: bool | None = None
     translation_en: str | None = None
+    extra: str | None = None    # English note of anything said beyond answering the question
     ack: str | None = None      # one short sentence reflecting what they said (free-text steps only)
     ack_en: str | None = None
 
