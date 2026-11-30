@@ -61,3 +61,27 @@ def test_patient_api_has_treatment_fields(client, db):
     d = client.get(f"/patients/{p.id}").json()
     assert d["conditions"] == ["Type 2 diabetes"] and d["notes"] == "Take Amlodipine after breakfast"
     assert "next_call" in d
+
+
+def test_ring_now_reuses_a_call_that_is_already_ringing(client, db):
+    seed(db)
+    k = db.query(Patient).filter_by(name="Kamla Sharma").one()
+    a = client.post(f"/patients/{k.id}/ring", params={"slot": "evening"}).json()
+    b = client.post(f"/patients/{k.id}/ring", params={"slot": "evening"}).json()
+    assert a["id"] == b["id"]
+    assert db.query(Call).filter_by(patient_id=k.id, status="ringing").count() == 1
+
+
+def test_answering_cancels_other_ringing_calls(client, db):
+    """Scheduler's slot call + a manual 'Ring now' must not make the phone ring again after hang-up."""
+    seed(db)
+    k = db.query(Patient).filter_by(name="Kamla Sharma").one()
+    auto = Call(patient_id=k.id, direction="outbound", slot="evening", status="ringing", attempt=1,
+                state={}, transcript=[], scheduled_at=clock.now())
+    manual = Call(patient_id=k.id, direction="outbound", slot="evening", status="ringing", attempt=1,
+                  state={}, transcript=[], scheduled_at=clock.now())
+    db.add_all([auto, manual]); db.commit()
+    client.post(f"/calls/{manual.id}/accept")
+    db.refresh(auto)
+    assert auto.status == "completed" and auto.outcome == "superseded"
+    assert client.get(f"/patients/{k.id}/incoming").json() is None

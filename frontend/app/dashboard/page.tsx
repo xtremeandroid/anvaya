@@ -24,11 +24,11 @@ function nextCallLabel(n: Patient["next_call"]) {
 
 const OUTCOME: Record<string, string> = {
   completed: "completed", red_flag: "red flag", later: "asked to call later", no_response: "no response",
-  no_answer: "not answered", hung_up: "hung up", concern_recorded: "patient called in", ringing: "ringing now…",
+  no_answer: "not answered", hung_up: "hung up", concern_recorded: "patient called in", ringing: "ringing now…", superseded: "replaced by another call",
 };
 const OUTCOME_DOT: Record<string, string> = {
   completed: "bg-emerald-500", red_flag: "bg-red-500", concern_recorded: "bg-amber-500",
-  no_answer: "bg-zinc-300", no_response: "bg-zinc-300", hung_up: "bg-zinc-300", later: "bg-zinc-300",
+  no_answer: "bg-zinc-300", no_response: "bg-zinc-300", superseded: "bg-zinc-200", hung_up: "bg-zinc-300", later: "bg-zinc-300",
 };
 
 function SectionTitle({ children }: { children: React.ReactNode }) {

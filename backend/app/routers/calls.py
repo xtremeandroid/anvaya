@@ -68,6 +68,9 @@ def start_call(body: StartCall, db: Session = Depends(get_db)):
 
 @router.post("/patients/{pid}/ring")
 def ring(pid: int, slot: str | None = None, db: Session = Depends(get_db)):
+    ringing = db.query(Call).filter_by(patient_id=pid, status="ringing").order_by(Call.id.desc()).first()
+    if ringing:  # the phone is already ringing (e.g. the scheduled slot call): don't ring twice
+        return call_dict(ringing)
     c = Call(patient_id=pid, direction="outbound", slot=slot or default_slot(), status="ringing", attempt=1,
              state={}, transcript=[], scheduled_at=clock.now())
     db.add(c)
@@ -93,6 +96,10 @@ def incoming(pid: int, db: Session = Depends(get_db)):
 @router.post("/calls/{cid}/accept")
 def accept(cid: int, db: Session = Depends(get_db)):
     c = _call(db, cid)
+    # One conversation at a time: any other call still ringing for this patient is now moot.
+    for other in db.query(Call).filter(Call.patient_id == c.patient_id, Call.status == "ringing", Call.id != c.id):
+        other.status, other.outcome, other.ended_at = "completed", "superseded", clock.now()
+    db.commit()
     return {"call_id": c.id, "turn": finalize(CallEngine(db, c).start())}
 
 
@@ -118,6 +125,7 @@ def end(cid: int, db: Session = Depends(get_db)):
         c.status, c.outcome, c.ended_at = "completed", c.outcome or "hung_up", clock.now()
         db.commit()
     return call_dict(c)
+
 
 
 @router.post("/calls/{cid}/turn", response_model=TurnOut)
