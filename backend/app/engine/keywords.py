@@ -39,9 +39,11 @@ def _clauses(text: str) -> list[str]:
 
 
 # --------------------------------------------------------------------------- vocab
-YES = ["haan", "han", "haa", "haanji", "hanji", "ji haan", "ji", "bilkul", "theek hai", "thik hai", "bolo", "boliye",
+YES = ["haan", "han", "haa", "ha", "haanji", "hanji", "ji haan", "ji", "bilkul", "theek hai", "thik hai", "bolo", "boliye",
        "chalo", "ho", "hoy", "yes", "yeah", "yep", "ok", "okay", "sure", "correct", "sahi", "sahi hai", "barobar",
        "ஆமா", "ஆமாம்", "சரி", "சொல்லுங்க", "aama", "aamam", "seri", "sari", "சரியா", "correct"]
+# Agreement that's a clear "yes" to a question, but too vague to record a dose taken ("hmm" may mean "thinking").
+SOFT_YES = ["hmm", "hm", "hmmm", "achha", "acha", "accha", "achchha", "acchha"]
 NO = ["nahi", "nahin", "nai", "na", "nako", "no", "not", "never", "illai", "illa", "இல்லை", "இல்ல", "வேண்டாம்",
       "சாப்பிடல", "galat", "chukiche"]
 LATER = ["baad mein", "baad me", "bad me", "abhi nahi", "thodi der", "thodi der baad", "nantar", "later",
@@ -275,15 +277,17 @@ def dose_status(text: str) -> str | None:
     return None
 
 
-def yes_no(text: str) -> str | None:
+def yes_no(text: str, soft: bool = False) -> str | None:
+    """soft=True also accepts "hmm"/"achha" (questions and read-back confirmations, never doses)."""
     t = norm(text)
+    yes_words = YES + TAKEN + (SOFT_YES if soft else [])
     if _has(t, LATER):
         return "later"
     for clause in reversed(_clauses(text)):
         c = norm(clause)
         if not c:
             continue
-        no_i, yes_i = _find(c, NO), _find(c, YES + TAKEN)
+        no_i, yes_i = _find(c, NO), _find(c, yes_words)
         if no_i >= 0 and no_i >= yes_i:
             return "no"
         if yes_i >= 0:
@@ -317,9 +321,9 @@ def classify_keywords(text: str, ctx: NLUContext) -> NLUResult:
         return NLUResult(intent="unclear", status="unclear", confidence=0.3, **base)
 
     if ctx.expect in ("yes_no", "confirm"):
-        if ctx.expect == "confirm" and value is not None and yes_no(t) is None:
+        if ctx.expect == "confirm" and value is not None and yes_no(t, soft=True) is None:
             return NLUResult(intent="number", value=value, confidence=0.85, **base)
-        yn = yes_no(t)
+        yn = yes_no(t, soft=True)
         if mid and _has(t, CORRECTION):
             st = dose_status(t)
             if st:
@@ -350,6 +354,10 @@ def classify_keywords(text: str, ctx: NLUContext) -> NLUResult:
             return NLUResult(intent="wellbeing", wellbeing_ok=False, confidence=0.85, **base)
         if ok >= 0:
             return NLUResult(intent="wellbeing", wellbeing_ok=True, confidence=0.85, **base)
+        # "Bhookh theek hai?" — a plain "haan"/"ji"/"bilkul" is a fine answer too
+        yn = yes_no(t, soft=True)
+        if yn in ("yes", "no"):
+            return NLUResult(intent="wellbeing", wellbeing_ok=(yn == "yes"), confidence=0.85, **base)
         return NLUResult(intent="unclear", confidence=0.4, **base)
 
     if ctx.expect == "number":

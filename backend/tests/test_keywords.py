@@ -113,3 +113,32 @@ def test_templates():
     for lang in ("hi", "ta", "mr", "en"):
         for key in templates.KEYS:
             assert key in templates.LINES[lang], (lang, key)
+
+
+# --- short Hindi "yes" words mid-call (were re-asked in a loop when Gemini was down) -------------
+import pytest
+from app.engine.keywords import classify_keywords
+from app.schemas import NLUContext
+
+
+@pytest.mark.parametrize("word", ["Haan.", "Haan ji.", "Ha.", "Ji.", "Bilkul.", "Yes.", "Okay.", "Achha.", "Theek hai."])
+def test_wellbeing_accepts_plain_yes(word):
+    r = classify_keywords(word, NLUContext(language="hi", expect="wellbeing"))
+    assert r.intent == "wellbeing" and r.wellbeing_ok is True and r.confidence >= 0.85
+
+
+@pytest.mark.parametrize("word", ["Nahi.", "Nahi, bilkul nahi.", "Neend nahi aayi."])
+def test_wellbeing_plain_no_is_not_ok(word):
+    r = classify_keywords(word, NLUContext(language="hi", expect="wellbeing"))
+    assert r.wellbeing_ok is False
+
+
+@pytest.mark.parametrize("expect", ["yes_no", "confirm"])
+@pytest.mark.parametrize("word", ["Ha.", "Achha.", "Hmm.", "Hmm haan.", "Okay.", "Acha theek hai."])
+def test_soft_yes_for_questions(expect, word):
+    assert classify_keywords(word, NLUContext(language="hi", expect=expect)).intent == "yes"
+
+
+def test_ha_counts_as_taken_but_hmm_does_not_record_a_dose():
+    assert classify_keywords("Ha.", NLUContext(language="hi", expect="dose")).status == "taken"
+    assert classify_keywords("Hmm.", NLUContext(language="hi", expect="dose")).intent == "unclear"
