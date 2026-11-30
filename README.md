@@ -97,7 +97,7 @@ Safety and failure handling built in:
 
 ```bash
 cd backend && uv venv -p 3.12 .venv && uv pip install -p .venv -r requirements.txt
-.venv/bin/pytest -q                                   # 66 tests
+.venv/bin/pytest -q                                   # ~100 unit tests, <1 s, no API keys or credits used
 .venv/bin/uvicorn app.main:app --reload               # uses SQLite locally unless DATABASE_URL is set
 cd ../frontend && npm install && npm run dev
 ```
