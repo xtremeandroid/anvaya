@@ -84,7 +84,7 @@ def generate_text(prompt: str, timeout: float = 10.0) -> str:
         raise ProviderError(str(e)) from e
 
 
-def transcribe(wav: bytes, language: str, hints: list[str]) -> str:
+def transcribe(wav: bytes, language: str, hints: list[str], **_) -> str:
     if not available():
         raise ProviderError("gemini unavailable")
     try:

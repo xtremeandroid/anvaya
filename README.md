@@ -41,10 +41,12 @@ and a deterministic keyword engine understands answers.
 | `GEMINI_API_KEY` | Understanding answers as strict JSON, translating patient quotes for the doctor, fallback speech-to-text | https://aistudio.google.com → Get API key |
 | `GEMINI_MODEL` | override (default `gemini-3.1-flash-lite`; falls back to other Flash models automatically when one is overloaded) | |
 | `GEMINI_TTS_MODEL` | optional: a Gemini TTS model name, if your key has one. Empty = Anvaya speaks with the browser voice | |
+| `OPENAI_API_KEY` | **OpenAI** (optional, alternative to the above): speech-to-text `gpt-4o-transcribe` (given Anvaya's question as context), voice `gpt-4o-mini-tts`, understanding `gpt-5.4-nano` | https://platform.openai.com/api-keys |
+| `STT_PROVIDERS` / `TTS_PROVIDERS` / `LLM_PROVIDERS` | **Provider switch**, tried in order, comma-separated from `sarvam`, `openai`, `gemini`. Defaults: `sarvam,gemini,openai` / `sarvam,gemini,openai` / `gemini,openai`. E.g. `STT_PROVIDERS=openai` to use only OpenAI. A provider without its key is skipped. | |
 
 Check what is active: `curl localhost:8000/health/providers`. The call screen also shows badges ("Listening: Sarvam AI · Voice: Sarvam AI").
 
-**Fallback chain** (the spec's "STT or LLM failure" rule):
+**Fallback chain** (the spec's "STT or LLM failure" rule; order set by the provider switch above — defaults shown):
 - Listening: Sarvam `saaras:v3` (romanized Hindi/Marathi, Tamil script) → Gemini audio → browser speech recognition
 - Understanding: Gemini strict JSON → keyword classifier (Hindi/Tamil/Marathi/English, numbers in words)
 - Voice: Sarvam `bulbul:v3` (cached per line) → Gemini TTS if `GEMINI_TTS_MODEL` is set → browser speech synthesis

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  acceptCall, declineCall, endCall, getAcks, getIncoming, getPatient, getProviders, LANG_NAME, sendTurn, startCall,
+  acceptCall, declineCall, endCall, getAcks, getIncoming, getPatient, getProviders, LANG_NAME, PROVIDER_LABEL, providerLabel, sendTurn, startCall,
   type Ack, type Patient, type Providers, type Turn,
 } from "@/lib/api";
 import { VoiceIO } from "@/lib/audio";
@@ -18,7 +18,7 @@ const MODE_LABEL: Record<Mode, string> = {
   speaking: "Anvaya is speaking (you can interrupt)",
   thinking: "Understanding…",
 };
-const PROVIDER_NAME: Record<string, string> = { sarvam: "Sarvam AI", gemini: "Gemini", browser: "Browser" };
+const PROVIDER_NAME = PROVIDER_LABEL;
 
 export default function CallPage({ params }: { params: { id: string } }) {
   const pid = Number(params.id);
@@ -187,7 +187,7 @@ export default function CallPage({ params }: { params: { id: string } }) {
             <Icon name="mic" size={12} className="text-zinc-500" />Listening: <span className="text-zinc-200">{sttLabel}</span>
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 px-2 py-0.5 text-xs">
-            <Icon name="volume" size={12} className="text-zinc-500" />Voice: <span className="text-zinc-200">{prov?.tts === "sarvam" ? "Sarvam AI" : prov?.tts === "gemini" ? "Gemini" : "Browser"}</span>
+            <Icon name="volume" size={12} className="text-zinc-500" />Voice: <span className="text-zinc-200">{providerLabel(prov?.tts)}</span>
           </span>
         </span>
       </header>

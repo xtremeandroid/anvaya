@@ -10,8 +10,18 @@ class Settings(BaseSettings):
     sarvam_tts_model: str = "bulbul:v3"
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-3.1-flash-lite"
-    gemini_fallback_models: list[str] = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash-lite"]
+    gemini_fallback_models: list[str] = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]  # cheapest tier only
     gemini_tts_model: str = ""  # empty = browser voice (no TTS model on current AI Studio keys)
+    openai_api_key: str | None = None
+    openai_model: str = "gpt-5.4-nano"             # cheapest that classified our Hindi answers correctly
+    openai_stt_model: str = "gpt-4o-transcribe"    # cheapest that got misheard Hindi right (with question context)
+    openai_tts_model: str = "gpt-4o-mini-tts"
+    openai_tts_voice: str = "coral"
+    # Which providers to use, tried in order (comma-separated). Switch providers by editing .env only.
+    # Names: sarvam, openai, gemini. A provider without its API key is skipped.
+    stt_providers: str = "sarvam,gemini,openai"
+    tts_providers: str = "sarvam,gemini,openai"
+    llm_providers: str = "gemini,openai"
     audio_dir: str = "./data/audio"
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
     cors_origin_regex: str = r"http://(localhost|127\.0\.0\.1)(:\d+)?|https://[a-z0-9-]+\.vercel\.app"

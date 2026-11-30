@@ -5,7 +5,7 @@ import logging
 from pydantic import ValidationError
 
 from app.engine import keywords as kw
-from app.providers import ProviderError, gemini
+from app.providers import ProviderError, gemini, llm
 from app.schemas import NLUContext, NLUResult
 
 log = logging.getLogger("anvaya.nlu")
@@ -77,9 +77,9 @@ def classify(text: str, ctx: NLUContext) -> NLUResult:
     result = fallback
     if _fast_ok(text, ctx, fallback):
         log.info("nlu fast path (%s): %r -> %s", ctx.expect, text, fallback.intent)
-    elif gemini.available():
+    elif llm.available():
         try:
-            data = gemini.generate_json(_prompt(text, ctx), NLUResult)
+            data = llm.generate_json(_prompt(text, ctx), NLUResult)
             if isinstance(data, dict) and data.get("confidence") is None:
                 # LLM omitted confidence: borrow the keyword engine's, else a neutral pass
                 data["confidence"] = fallback.confidence if fallback.intent != "unclear" else 0.7
@@ -99,10 +99,10 @@ def classify(text: str, ctx: NLUContext) -> NLUResult:
 def translate(text: str, lang: str) -> str | None:
     if lang == "en":
         return text
-    if not gemini.available() or not (text or "").strip():
+    if not llm.available() or not (text or "").strip():
         return None
     try:
-        return gemini.generate_text(f"Translate this spoken {gemini.LANG_NAMES.get(lang, lang)} sentence from an elderly patient "
+        return llm.generate_text(f"Translate this spoken {gemini.LANG_NAMES.get(lang, lang)} sentence from an elderly patient "
                                     f"into simple English. Output only the translation.\n{text}")
     except ProviderError:
         return None

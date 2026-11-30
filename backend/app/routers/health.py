@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.providers import gemini, speech
+from app.providers import llm, speech
 
 router = APIRouter()
 
@@ -13,4 +13,4 @@ def health():
 @router.get("/health/providers")
 def providers():
     return {"stt": speech.stt_providers(), "tts": speech.tts_provider(),
-            "nlu": "gemini" if gemini.available() else "keywords"}
+            "nlu": llm.name()}
