@@ -1,8 +1,13 @@
 "use client";
 import { useState } from "react";
 import { addMedicine, deleteMedicine, patchMedicine, patchPatient, type Medicine, type Patient } from "@/lib/api";
+import Icon from "@/components/Icon";
 
 const EMPTY: Partial<Medicine> = { brand: "", generic: "", purpose: "", dose: "", look_en: "", times: ["morning"], stock: 30, aliases: [] };
+
+const LIMIT_LABEL: Record<string, string> = {
+  sugar_min: "Sugar min", sugar_max: "Sugar max", bp_sys_min: "BP sys. min", bp_sys_max: "BP sys. max",
+};
 
 export default function MedicineEditor({ patient, onClose }: { patient: Patient; onClose: (changed: boolean) => void }) {
   const lookKey = `look_${patient.language}` as keyof Medicine;
@@ -27,65 +32,87 @@ export default function MedicineEditor({ patient, onClose }: { patient: Patient;
     } finally { setSaving(false); }
   };
 
-  const input = "w-full rounded-md border border-stone-300 px-2 py-1 text-sm";
+  const input = "field";
+  const th = "px-1.5 pb-2 text-[11px] font-medium uppercase tracking-label text-zinc-500";
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4">
-      <div className="w-full max-w-4xl rounded-2xl bg-white p-6 shadow-2xl">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl font-semibold">Schedule & medicines — {patient.name}</h2>
-          <button onClick={() => onClose(false)} className="text-2xl text-stone-400 hover:text-stone-700">×</button>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-zinc-950/30 p-4 backdrop-blur-[2px] sm:p-8">
+      <div className="w-full max-w-5xl rounded-xl border border-zinc-200 bg-white shadow-xl shadow-zinc-950/10">
+        <div className="flex items-start justify-between gap-4 border-b border-zinc-100 px-6 py-4">
+          <div>
+            <h2 className="text-base font-semibold text-zinc-900">Schedule & medicines <span className="font-normal text-zinc-400">· {patient.name}</span></h2>
+            <p className="mt-0.5 text-[13px] text-zinc-500">Update after each doctor visit. Anvaya asks about each medicine by name and how it looks.</p>
+          </div>
+          <button onClick={() => onClose(false)} aria-label="Close" className="-mr-1.5 rounded-md p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700">
+            <Icon name="x" size={18} />
+          </button>
         </div>
-        <p className="mt-1 text-sm text-stone-500">Update after each doctor visit. Anvaya asks about each medicine by name and how it looks.</p>
 
-        <div className="mt-5 grid gap-4 sm:grid-cols-2">
-          <fieldset className="rounded-xl border border-stone-200 p-3">
-            <legend className="px-1 text-sm font-semibold">Call times</legend>
-            <label className="mt-1 flex items-center gap-2 text-sm">Morning <input type="time" className={input} value={times.morning} onChange={(e) => setTimes({ ...times, morning: e.target.value })} /></label>
-            <label className="mt-2 flex items-center gap-2 text-sm">Evening <input type="time" className={input} value={times.evening} onChange={(e) => setTimes({ ...times, evening: e.target.value })} /></label>
-          </fieldset>
-          <fieldset className="rounded-xl border border-stone-200 p-3">
-            <legend className="px-1 text-sm font-semibold">Alert limits (spoken readings)</legend>
-            <div className="grid grid-cols-2 gap-2 text-sm">
-              {(["sugar_min", "sugar_max", "bp_sys_min", "bp_sys_max"] as const).map((k) => (
-                <label key={k} className="flex items-center gap-1">{k.replace("_sys", "").replace("_", " ")}
-                  <input type="number" className={input} value={limits[k] ?? ""} onChange={(e) => setLimits({ ...limits, [k]: Number(e.target.value) })} />
+        <div className="space-y-6 px-6 py-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <fieldset className="rounded-lg border border-zinc-200 p-4">
+              <legend className="label px-1">Call times</legend>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="text-[13px] text-zinc-600">Morning
+                  <input type="time" className={`${input} mt-1 tabular-nums`} value={times.morning} onChange={(e) => setTimes({ ...times, morning: e.target.value })} />
                 </label>
-              ))}
-            </div>
-          </fieldset>
+                <label className="text-[13px] text-zinc-600">Evening
+                  <input type="time" className={`${input} mt-1 tabular-nums`} value={times.evening} onChange={(e) => setTimes({ ...times, evening: e.target.value })} />
+                </label>
+              </div>
+            </fieldset>
+            <fieldset className="rounded-lg border border-zinc-200 p-4">
+              <legend className="label px-1">Alert limits (spoken readings)</legend>
+              <div className="grid grid-cols-4 gap-3">
+                {(["sugar_min", "sugar_max", "bp_sys_min", "bp_sys_max"] as const).map((k) => (
+                  <label key={k} className="text-[13px] text-zinc-600">{LIMIT_LABEL[k]}
+                    <input type="number" className={`${input} mt-1 tabular-nums`} value={limits[k] ?? ""} onChange={(e) => setLimits({ ...limits, [k]: Number(e.target.value) })} />
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-zinc-100">
+                  <th className={th}>Name</th><th className={th}>Dose</th><th className={th}>For</th>
+                  <th className={th}>Looks like ({patient.language})</th><th className={th}>Looks like (en)</th>
+                  <th className={th}>Times</th><th className={th}>Stock</th><th className={th} />
+                </tr>
+              </thead>
+              <tbody>
+                {meds.map((m, i) => (
+                  <tr key={m.id ?? `new${i}`} className="align-middle">
+                    <td className="px-1 py-1.5"><input className={`${input} font-medium`} value={m.brand || ""} onChange={(e) => upd(i, "brand", e.target.value)} /></td>
+                    <td className="px-1 py-1.5"><input className={input} value={m.dose || ""} onChange={(e) => upd(i, "dose", e.target.value)} /></td>
+                    <td className="px-1 py-1.5"><input className={input} value={m.purpose || ""} onChange={(e) => upd(i, "purpose", e.target.value)} /></td>
+                    <td className="px-1 py-1.5"><input className={input} value={(m[lookKey] as string) || ""} onChange={(e) => upd(i, lookKey, e.target.value)} /></td>
+                    <td className="px-1 py-1.5"><input className={input} value={m.look_en || ""} onChange={(e) => upd(i, "look_en", e.target.value)} /></td>
+                    <td className="whitespace-nowrap px-1.5 py-1.5">
+                      {["morning", "evening"].map((t) => (
+                        <label key={t} className="mr-3 inline-flex items-center gap-1.5 text-xs text-zinc-600">
+                          <input type="checkbox" className="h-3.5 w-3.5 rounded border-zinc-300 accent-[#3b4fd8]" checked={m.times?.includes(t)} onChange={(e) =>
+                            upd(i, "times", e.target.checked ? [...(m.times || []), t] : (m.times || []).filter((x) => x !== t))} />{t}
+                        </label>
+                      ))}
+                    </td>
+                    <td className="px-1 py-1.5"><input type="number" className={`${input} w-20 tabular-nums`} value={m.stock ?? 0} onChange={(e) => upd(i, "stock", Number(e.target.value))} /></td>
+                    <td className="px-1 py-1.5 text-right">
+                      <button className="rounded-md px-2 py-1 text-xs text-zinc-500 hover:bg-red-50 hover:text-red-700"
+                        onClick={() => { if (m.id) setRemoved((r) => [...r, m.id!]); setMeds((ms) => ms.filter((_, j) => j !== i)); }}>Remove</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <button className="mt-2 rounded-md px-1.5 py-1 text-[13px] font-medium text-accent hover:bg-accent-soft" onClick={() => setMeds((ms) => [...ms, { ...EMPTY }])}>+ Add medicine</button>
+          </div>
         </div>
 
-        <table className="mt-5 w-full text-left text-sm">
-          <thead className="text-stone-500">
-            <tr><th>Name</th><th>Dose</th><th>For</th><th>Looks like ({patient.language})</th><th>Looks like (en)</th><th>Times</th><th>Stock</th><th /></tr>
-          </thead>
-          <tbody>
-            {meds.map((m, i) => (
-              <tr key={m.id ?? `new${i}`} className="align-top">
-                <td className="py-1 pr-1"><input className={input} value={m.brand || ""} onChange={(e) => upd(i, "brand", e.target.value)} /></td>
-                <td className="py-1 pr-1"><input className={input} value={m.dose || ""} onChange={(e) => upd(i, "dose", e.target.value)} /></td>
-                <td className="py-1 pr-1"><input className={input} value={m.purpose || ""} onChange={(e) => upd(i, "purpose", e.target.value)} /></td>
-                <td className="py-1 pr-1"><input className={input} value={(m[lookKey] as string) || ""} onChange={(e) => upd(i, lookKey, e.target.value)} /></td>
-                <td className="py-1 pr-1"><input className={input} value={m.look_en || ""} onChange={(e) => upd(i, "look_en", e.target.value)} /></td>
-                <td className="py-1 pr-1 whitespace-nowrap">
-                  {["morning", "evening"].map((t) => (
-                    <label key={t} className="mr-2 text-xs">
-                      <input type="checkbox" checked={m.times?.includes(t)} onChange={(e) =>
-                        upd(i, "times", e.target.checked ? [...(m.times || []), t] : (m.times || []).filter((x) => x !== t))} /> {t}
-                    </label>
-                  ))}
-                </td>
-                <td className="py-1 pr-1"><input type="number" className={`${input} w-20`} value={m.stock ?? 0} onChange={(e) => upd(i, "stock", Number(e.target.value))} /></td>
-                <td className="py-1"><button className="text-red-600 hover:underline" onClick={() => { if (m.id) setRemoved((r) => [...r, m.id!]); setMeds((ms) => ms.filter((_, j) => j !== i)); }}>Remove</button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <button className="mt-2 text-sm text-teal-700 hover:underline" onClick={() => setMeds((ms) => [...ms, { ...EMPTY }])}>+ Add medicine</button>
-
-        <div className="mt-6 flex justify-end gap-3">
-          <button onClick={() => onClose(false)} className="rounded-lg border border-stone-300 px-4 py-2">Cancel</button>
-          <button onClick={save} disabled={saving} className="rounded-lg bg-teal-700 px-5 py-2 font-semibold text-white hover:bg-teal-600 disabled:opacity-50">
+        <div className="flex justify-end gap-2 border-t border-zinc-100 bg-zinc-50/60 px-6 py-3">
+          <button onClick={() => onClose(false)} className="btn">Cancel</button>
+          <button onClick={save} disabled={saving} className="btn-primary px-4">
             {saving ? "Saving…" : "Save"}
           </button>
         </div>

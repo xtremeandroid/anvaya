@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import AlertsInbox, { ago } from "@/components/AlertsInbox";
+import Icon from "@/components/Icon";
 import MedicineEditor from "@/components/MedicineEditor";
 import StatusBadge, { REASON_LABEL } from "@/components/StatusBadge";
 import SymptomTimeline from "@/components/SymptomTimeline";
@@ -11,9 +12,17 @@ import {
 } from "@/lib/api";
 
 const OUTCOME: Record<string, string> = {
-  completed: "completed", red_flag: "🚨 red flag", later: "asked to call later", no_response: "no response",
+  completed: "completed", red_flag: "red flag", later: "asked to call later", no_response: "no response",
   no_answer: "not answered", hung_up: "hung up", concern_recorded: "patient called in",
 };
+const OUTCOME_DOT: Record<string, string> = {
+  completed: "bg-emerald-500", red_flag: "bg-red-500", concern_recorded: "bg-amber-500",
+  no_answer: "bg-zinc-300", no_response: "bg-zinc-300", hung_up: "bg-zinc-300", later: "bg-zinc-300",
+};
+
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return <h3 className="label mb-2.5">{children}</h3>;
+}
 
 function PatientCard({ p, tick, onEdit }: { p: Patient; tick: number; onEdit: () => void }) {
   const [timeline, setTimeline] = useState<TimelineDay[]>([]);
@@ -29,71 +38,101 @@ function PatientCard({ p, tick, onEdit }: { p: Patient; tick: number; onEdit: ()
   const slots = ["morning", "evening"].filter((s) => p.today.some((t) => t.slot === s));
 
   return (
-    <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-semibold">{p.name}</h2>
-          <div className="text-sm text-stone-500">
-            {p.age} · {p.city} · {LANG_NAME[p.language]} · {p.conditions.join(", ")}
-            {cg && <> · caregiver {cg.name} ({cg.relation}, {cg.city})</>}
+    <section className="card">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-zinc-100 px-5 py-4">
+        <div className="flex items-center gap-3.5">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-zinc-100 text-sm font-medium text-zinc-600">
+            {p.name.split(" ").map((w) => w[0]).slice(0, 2).join("")}
+          </span>
+          <div>
+            <h2 className="text-[17px] font-semibold tracking-tight text-zinc-900">{p.name}</h2>
+            <div className="text-[13px] text-zinc-500">
+              <span className="tabular-nums">{p.age}</span> · {p.city} · {LANG_NAME[p.language]} · {p.conditions.join(", ")}
+              {cg && <span className="text-zinc-400"> · caregiver {cg.name} ({cg.relation}, {cg.city})</span>}
+            </div>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button onClick={() => ring(p.id).then(() => setRang(true))}
-            className="rounded-lg bg-teal-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-teal-600">
-            {rang ? "Ringing… (open their phone)" : "📞 Ring now"}
+          <button onClick={() => ring(p.id).then(() => setRang(true))} className="btn-primary">
+            <Icon name="phone" size={14} />
+            {rang ? "Ringing… (open their phone)" : "Ring now"}
           </button>
-          <Link href={`/call/${p.id}`} className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-50">Their phone</Link>
-          <button onClick={onEdit} className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-50">Schedule & medicines</button>
-          <Link href={`/report/${p.id}`} className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-50">Doctor report</Link>
+          <Link href={`/call/${p.id}`} className="btn">Their phone</Link>
+          <button onClick={onEdit} className="btn">Schedule & medicines</button>
+          <Link href={`/report/${p.id}`} className="btn">Doctor report</Link>
         </div>
       </div>
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-2">
-        <div>
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-stone-500">Today</h3>
-          {slots.map((slot) => (
-            <div key={slot} className="mt-2">
-              <div className="text-xs text-stone-400">{slot} · {p.call_times[slot]}</div>
-              <ul className="mt-1 space-y-1">
-                {p.today.filter((t) => t.slot === slot).map((t) => (
-                  <li key={`${t.medicine_id}${slot}`} className="flex items-center gap-2">
-                    <span className="w-28 font-medium">{t.brand}</span>
-                    <StatusBadge status={t.status} />
-                    {t.reason && <span className="text-sm text-red-700">— {REASON_LABEL[t.reason] || t.reason}</span>}
-                  </li>
-                ))}
-              </ul>
+      <div className="grid lg:grid-cols-2 lg:divide-x lg:divide-zinc-100">
+        <div className="space-y-6 px-5 py-5">
+          <div>
+            <SectionTitle>Today</SectionTitle>
+            {slots.length === 0 && <p className="text-sm text-zinc-400">No doses scheduled.</p>}
+            <div className="space-y-3">
+              {slots.map((slot) => (
+                <div key={slot}>
+                  <div className="mb-1 flex items-center gap-2 text-xs text-zinc-500">
+                    <span className="capitalize">{slot}</span>
+                    <span className="tabular-nums text-zinc-400">{p.call_times[slot]}</span>
+                  </div>
+                  <ul className="divide-y divide-zinc-100 rounded-lg border border-zinc-100">
+                    {p.today.filter((t) => t.slot === slot).map((t) => (
+                      <li key={`${t.medicine_id}${slot}`} className="flex items-center gap-3 px-3 py-2 text-sm">
+                        <Icon name="pill" size={14} className="text-zinc-300" />
+                        <span className="w-32 truncate font-medium text-zinc-800">{t.brand}</span>
+                        <StatusBadge status={t.status} />
+                        {t.reason && <span className="ml-auto text-[13px] text-zinc-500">{REASON_LABEL[t.reason] || t.reason}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
             </div>
-          ))}
-          <h3 className="mt-5 text-sm font-semibold uppercase tracking-wide text-stone-500">Stock forecast</h3>
-          <ul className="mt-1 space-y-1">
-            {p.forecast.map((f) => (
-              <li key={f.medicine_id} className={f.low ? "font-semibold text-red-700" : "text-stone-700"}>
-                {f.low ? "⚠️ " : ""}{f.brand} runs out in {f.days_left} day{f.days_left === 1 ? "" : "s"}
-                <span className="ml-1 text-xs font-normal text-stone-400">({f.stock} left)</span>
-              </li>
-            ))}
-          </ul>
+          </div>
+          <div>
+            <SectionTitle>Stock forecast</SectionTitle>
+            <ul className="space-y-1.5">
+              {p.forecast.map((f) => (
+                <li key={f.medicine_id} className="flex items-center gap-2 text-sm">
+                  {f.low ? <Icon name="alert" size={14} className="text-red-600" /> : <span className="grid w-3.5 place-items-center"><span className="h-1.5 w-1.5 rounded-full bg-zinc-300" /></span>}
+                  <span className={f.low ? "font-medium text-red-700" : "text-zinc-700"}>
+                    {f.brand} runs out in <span className="tabular-nums">{f.days_left}</span> day{f.days_left === 1 ? "" : "s"}
+                  </span>
+                  <span className="ml-auto text-xs tabular-nums text-zinc-400">{f.stock} left</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
-        <div>
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-stone-500">Last 14 days</h3>
-          <div className="mt-2"><SymptomTimeline days={timeline} /></div>
-          <h3 className="mt-5 text-sm font-semibold uppercase tracking-wide text-stone-500">Calls</h3>
-          <ul className="mt-1 space-y-1 text-sm">
-            {scheduled.map((c) => (
-              <li key={c.id} className="flex items-center gap-2 text-stone-700">
-                🔁 Retry #{c.attempt} ({c.slot}) at {c.scheduled_at ? new Date(c.scheduled_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}
-                <button onClick={() => retryNow(c.id).then(() => setRang(true))} className="rounded border border-stone-300 px-2 text-xs hover:bg-stone-50">Retry now</button>
-              </li>
-            ))}
-            {recent.map((c) => (
-              <li key={c.id} className="text-stone-600">
-                {c.direction === "inbound" ? "📲 Patient called" : `📞 ${c.slot} call`} · {OUTCOME[c.outcome || ""] || c.outcome || c.status}
-                {c.started_at && <span className="text-stone-400"> · {ago(c.started_at)}</span>}
-              </li>
-            ))}
-          </ul>
+        <div className="space-y-6 border-t border-zinc-100 px-5 py-5 lg:border-t-0">
+          <div>
+            <SectionTitle>Last 14 days</SectionTitle>
+            <SymptomTimeline days={timeline} />
+          </div>
+          <div>
+            <SectionTitle>Calls</SectionTitle>
+            <ul className="space-y-1.5 text-sm">
+              {scheduled.map((c) => (
+                <li key={c.id} className="flex items-center gap-2 text-zinc-700">
+                  <Icon name="refresh" size={14} className="text-zinc-400" />
+                  <span>Retry #{c.attempt} ({c.slot}) at <span className="tabular-nums">{c.scheduled_at ? new Date(c.scheduled_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}</span></span>
+                  <button onClick={() => retryNow(c.id).then(() => setRang(true))} className="btn ml-auto h-7 px-2.5 text-xs">Retry now</button>
+                </li>
+              ))}
+              {recent.map((c) => (
+                <li key={c.id} className="flex items-center gap-2 text-zinc-600">
+                  <Icon name={c.direction === "inbound" ? "phone-in" : "phone"} size={14} className="text-zinc-400" />
+                  <span className="text-zinc-800">{c.direction === "inbound" ? "Patient called" : <span className="capitalize">{c.slot} call</span>}</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className={`h-1.5 w-1.5 rounded-full ${OUTCOME_DOT[c.outcome || ""] || "bg-zinc-300"}`} />
+                    <span className={c.outcome === "red_flag" ? "text-red-700" : ""}>{OUTCOME[c.outcome || ""] || c.outcome || c.status}</span>
+                  </span>
+                  {c.started_at && <span className="ml-auto text-xs tabular-nums text-zinc-400">{ago(c.started_at)}</span>}
+                </li>
+              ))}
+              {scheduled.length === 0 && recent.length === 0 && <li className="text-zinc-400">No calls yet.</li>}
+            </ul>
+          </div>
         </div>
       </div>
     </section>
@@ -119,27 +158,49 @@ export default function Dashboard() {
   const urgent = alerts.find((a) => a.priority === "red" && !a.acknowledged_at);
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-6">
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <Link href="/" className="text-sm text-stone-500 hover:underline">← Anvaya</Link>
-          <h1 className="text-3xl font-bold text-teal-900">Family dashboard</h1>
+    <div className="min-h-screen">
+      <div className="border-b border-zinc-200 bg-white">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3">
+          <Link href="/" className="flex items-center gap-2 text-sm font-semibold text-zinc-900">
+            <span className="grid h-6 w-6 place-items-center rounded-md bg-zinc-900 text-[11px] text-white">A</span>
+            Anvaya
+          </Link>
+          <div className="flex items-center gap-3 text-[13px] text-zinc-500">
+            <span className="hidden items-center gap-1.5 sm:inline-flex">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Live · updates every 5 s
+            </span>
+            <span className="hidden h-4 w-px bg-zinc-200 sm:block" />
+            <span>Signed in as <span className="font-medium text-zinc-800">Rohan Sharma</span> (demo)</span>
+          </div>
         </div>
-        <div className="text-sm text-stone-500">Signed in as <b>Rohan Sharma</b> (demo) · updates every 5 s</div>
-      </header>
-
-      {urgent && (
-        <div className="mt-4 animate-pulse rounded-2xl border-2 border-red-500 bg-red-50 p-4 text-red-900">
-          <div className="font-bold">🚨 URGENT — {urgent.patient_name}</div>
-          <div>{urgent.message}</div>
-        </div>
-      )}
-
-      <div className="mt-5"><AlertsInbox alerts={alerts} onChange={refresh} /></div>
-      <div className="mt-5 space-y-5">
-        {patients.map((p) => <PatientCard key={p.id} p={p} tick={tick} onEdit={() => setEditing(p)} />)}
       </div>
+
+      <main className="mx-auto max-w-6xl px-5 py-8">
+        <header className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">Family dashboard</h1>
+            <p suppressHydrationWarning className="mt-1 text-sm text-zinc-500">
+              {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
+            </p>
+          </div>
+        </header>
+
+        {urgent && (
+          <div role="alert" className="mt-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3.5 text-red-900">
+            <Icon name="alert" size={18} className="mt-0.5 text-red-600" />
+            <div>
+              <div className="text-sm font-semibold">Urgent · {urgent.patient_name}</div>
+              <div className="mt-0.5 text-sm text-red-800">{urgent.message}</div>
+            </div>
+          </div>
+        )}
+
+        <div className="mt-6"><AlertsInbox alerts={alerts} onChange={refresh} /></div>
+        <div className="mt-6 space-y-6">
+          {patients.map((p) => <PatientCard key={p.id} p={p} tick={tick} onEdit={() => setEditing(p)} />)}
+        </div>
+      </main>
       {editing && <MedicineEditor patient={editing} onClose={(changed) => { setEditing(null); if (changed) refresh(); }} />}
-    </main>
+    </div>
   );
 }

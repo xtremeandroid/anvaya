@@ -1,16 +1,23 @@
-const STYLES: Record<string, string> = {
-  taken: "bg-green-100 text-green-800 border-green-300",
-  missed: "bg-red-100 text-red-800 border-red-300",
-  partial: "bg-orange-100 text-orange-800 border-orange-300",
-  unclear: "bg-amber-100 text-amber-800 border-amber-300",
-  pending: "bg-stone-100 text-stone-600 border-stone-300",
+const DOT: Record<string, string> = {
+  taken: "bg-emerald-500",
+  missed: "bg-red-500",
+  partial: "bg-amber-500",
+  unclear: "bg-amber-300",
+  pending: "bg-zinc-300",
 };
-const ICON: Record<string, string> = { taken: "✓", missed: "✕", partial: "½", unclear: "?", pending: "…" };
+const TEXT: Record<string, string> = {
+  taken: "text-zinc-700",
+  missed: "text-red-700",
+  partial: "text-amber-700",
+  unclear: "text-zinc-600",
+  pending: "text-zinc-400",
+};
 
 export default function StatusBadge({ status }: { status: string }) {
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${STYLES[status] || STYLES.pending}`}>
-      {ICON[status] || "•"} {status}
+    <span className={`inline-flex items-center gap-1.5 text-[13px] ${TEXT[status] || TEXT.pending}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${DOT[status] || DOT.pending}`} />
+      {status}
     </span>
   );
 }

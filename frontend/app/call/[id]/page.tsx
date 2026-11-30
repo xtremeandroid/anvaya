@@ -7,11 +7,17 @@ import {
 } from "@/lib/api";
 import { VoiceIO } from "@/lib/audio";
 import { browserSttAvailable, recognizeOnce } from "@/lib/browserSpeech";
+import Icon from "@/components/Icon";
 
 type Phase = "idle" | "ringing" | "connecting" | "in_call" | "ended";
 type Mode = "speaking" | "listening" | "thinking";
 type Line = { speaker: "anvaya" | "patient"; text: string; text_en?: string | null; provider?: string | null };
 
+const MODE_LABEL: Record<Mode, string> = {
+  listening: "Listening — please speak",
+  speaking: "Anvaya is speaking (you can interrupt)",
+  thinking: "Understanding…",
+};
 const PROVIDER_NAME: Record<string, string> = { wispr: "Wispr Flow", gemini: "Gemini", browser: "Browser" };
 
 export default function CallPage({ params }: { params: { id: string } }) {
@@ -154,93 +160,133 @@ export default function CallPage({ params }: { params: { id: string } }) {
   const sttLabel = lastStt ? PROVIDER_NAME[lastStt] : prov?.stt.length ? PROVIDER_NAME[prov.stt[0]] : "Browser";
 
   return (
-    <main className="flex min-h-screen flex-col bg-stone-950 text-white">
-      <header className="no-print flex items-center justify-between px-5 py-3 text-sm text-stone-400">
-        <Link href="/" className="hover:text-white">← Anvaya</Link>
-        <span>{patient ? `${patient.name}'s phone · ${patient.city} · ${LANG_NAME[lang]}` : ""}</span>
-        <span className="flex gap-2">
-          <span className="rounded-full bg-stone-800 px-2 py-0.5">Listening: {sttLabel}</span>
-          <span className="rounded-full bg-stone-800 px-2 py-0.5">Voice: {prov?.tts === "gemini" ? "Gemini" : "Browser"}</span>
+    <main className="flex min-h-screen flex-col bg-zinc-950 text-zinc-50 [color-scheme:dark]">
+      <header className="no-print grid grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-white/[0.06] px-5 py-3 text-[13px] text-zinc-400">
+        <Link href="/" className="flex items-center gap-1.5 justify-self-start hover:text-white">
+          <Icon name="arrow-left" size={15} /> Anvaya
+        </Link>
+        <span className="truncate text-center text-zinc-300">
+          {patient ? <>{`${patient.name}'s phone`} <span className="text-zinc-500">· {patient.city} · {LANG_NAME[lang]}</span></> : ""}
+        </span>
+        <span className="flex flex-wrap justify-end gap-1.5 justify-self-end">
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 px-2 py-0.5 text-xs">
+            <Icon name="mic" size={12} className="text-zinc-500" />Listening: <span className="text-zinc-200">{sttLabel}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 px-2 py-0.5 text-xs">
+            <Icon name="volume" size={12} className="text-zinc-500" />Voice: <span className="text-zinc-200">{prov?.tts === "gemini" ? "Gemini" : "Browser"}</span>
+          </span>
         </span>
       </header>
 
-      {error && <div className="mx-auto mt-2 rounded-lg bg-red-900/60 px-4 py-2 text-red-100">{error}</div>}
+      {error && (
+        <div className="mx-auto mt-4 flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-200">
+          <Icon name="alert" size={15} /> {error}
+        </div>
+      )}
 
       {(phase === "idle" || phase === "ended") && (
-        <section className="flex flex-1 flex-col items-center justify-center gap-8 px-6 text-center">
+        <section className="flex flex-1 flex-col items-center justify-center gap-12 px-6 text-center">
           {phase === "ended" && current && (
             <div className="max-w-2xl">
-              <div className="text-sm uppercase tracking-widest text-stone-500">Call ended</div>
-              <div className="mt-2 text-3xl leading-snug">{current.line}</div>
-              <div className="mt-2 text-stone-400">{current.line_en}</div>
+              <div className="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-[0.14em] text-zinc-500">
+                <span className="h-1.5 w-1.5 rounded-full bg-zinc-500" />Call ended
+              </div>
+              <div lang={lang} className="mt-4 text-3xl font-medium leading-snug text-zinc-100">{current.line}</div>
+              <div className="mt-3 text-base text-zinc-500">{current.line_en}</div>
             </div>
           )}
           <button onClick={() => begin(() => startCall(pid, "inbound"))}
-            className="flex h-56 w-56 flex-col items-center justify-center rounded-full bg-teal-600 text-3xl font-semibold shadow-2xl shadow-teal-900 transition hover:bg-teal-500 active:scale-95">
-            <span className="text-6xl">📞</span>
-            <span className="mt-2">Call Anvaya</span>
+            className="group flex flex-col items-center gap-5 rounded-2xl p-2 focus-visible:ring-offset-zinc-950">
+            <span className="grid h-40 w-40 place-items-center rounded-full bg-emerald-600 text-white ring-1 ring-inset ring-white/10 transition-colors group-hover:bg-emerald-500 group-active:bg-emerald-700">
+              <Icon name="phone" size={64} strokeWidth={1.5} />
+            </span>
+            <span className="text-3xl font-semibold tracking-tight">Call Anvaya</span>
           </button>
-          <p className="max-w-md text-stone-400">Press to talk to Anvaya any time. Anvaya will also ring this phone at medicine time.</p>
+          <p className="max-w-sm text-base leading-relaxed text-zinc-500">Press to talk to Anvaya any time. Anvaya will also ring this phone at medicine time.</p>
         </section>
       )}
 
       {phase === "ringing" && incoming && (
-        <section className="flex flex-1 flex-col items-center justify-center gap-10 text-center">
-          <div className="animate-pulse text-7xl">📳</div>
-          <div>
-            <div className="text-4xl font-semibold">Anvaya is calling…</div>
-            <div className="mt-2 text-xl text-stone-400">{incoming.slot === "evening" ? "Evening" : "Morning"} medicine check</div>
+        <section className="flex flex-1 flex-col items-center justify-between gap-12 px-6 pb-16 pt-20 text-center">
+          <div className="flex flex-col items-center">
+            <div className="grid h-36 w-36 place-items-center rounded-full border border-white/[0.06]">
+              <div className="grid h-28 w-28 place-items-center rounded-full bg-zinc-800 text-5xl font-medium text-zinc-100 ring-1 ring-white/10">A</div>
+            </div>
+            <div className="mt-8 text-4xl font-semibold tracking-tight sm:text-5xl">Anvaya is calling…</div>
+            <div className="mt-3 flex items-center gap-2 text-xl text-zinc-400">
+              <Icon name="pill" size={20} className="text-zinc-500" />
+              {incoming.slot === "evening" ? "Evening" : "Morning"} medicine check
+            </div>
           </div>
-          <div className="flex gap-16">
+          <div className="flex gap-20 sm:gap-28">
             <button onClick={() => { declineCall(incoming.id).catch(() => {}); setIncoming(null); setPhase("idle"); }}
-              className="h-28 w-28 rounded-full bg-red-600 text-5xl shadow-xl hover:bg-red-500" aria-label="Decline">✕</button>
+              className="group flex flex-col items-center gap-3 rounded-2xl p-1 focus-visible:ring-offset-zinc-950">
+              <span className="grid h-24 w-24 place-items-center rounded-full bg-red-600 text-white transition-colors group-hover:bg-red-500 group-active:bg-red-700">
+                <Icon name="phone-off" size={40} strokeWidth={1.6} />
+              </span>
+              <span className="text-xl font-medium text-zinc-200">Decline</span>
+            </button>
             <button onClick={() => { const id = incoming.id; setIncoming(null); begin(() => acceptCall(id)); }}
-              className="h-28 w-28 animate-bounce rounded-full bg-green-600 text-5xl shadow-xl hover:bg-green-500" aria-label="Accept">📞</button>
+              className="group flex flex-col items-center gap-3 rounded-2xl p-1 focus-visible:ring-offset-zinc-950">
+              <span className="grid h-24 w-24 place-items-center rounded-full bg-emerald-600 text-white transition-colors group-hover:bg-emerald-500 group-active:bg-emerald-700">
+                <Icon name="phone" size={40} strokeWidth={1.6} />
+              </span>
+              <span className="text-xl font-medium text-zinc-200">Accept</span>
+            </button>
           </div>
         </section>
       )}
 
       {phase === "connecting" && (
-        <section className="flex flex-1 items-center justify-center text-3xl text-stone-400">Connecting…</section>
+        <section className="flex flex-1 flex-col items-center justify-center gap-4 text-zinc-400">
+          <Icon name="phone" size={28} className="text-zinc-600" />
+          <span className="text-3xl font-medium">Connecting…</span>
+        </section>
       )}
 
       {phase === "in_call" && (
         <section className="flex flex-1 flex-col">
-          <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-            <div className="text-sm uppercase tracking-widest text-teal-400">Anvaya</div>
-            <div lang={lang} className="mt-4 max-w-4xl text-4xl font-semibold leading-tight sm:text-5xl md:text-6xl">
+          <div className="flex flex-1 flex-col items-center justify-center px-6 py-10 text-center">
+            <div className="text-xs font-medium uppercase tracking-[0.16em] text-zinc-500">Anvaya</div>
+            <div lang={lang} className="mt-5 max-w-4xl text-[40px] font-semibold leading-[1.18] tracking-tight text-white sm:text-5xl md:text-6xl md:leading-[1.15]">
               {current?.line}
             </div>
-            <div className="mt-4 max-w-3xl text-lg text-stone-400">{current?.line_en}</div>
+            <div className="mt-5 max-w-3xl text-lg leading-relaxed text-zinc-400">{current?.line_en}</div>
 
-            <div className="mt-10 flex flex-col items-center gap-3">
-              <div className="relative flex h-24 w-24 items-center justify-center">
-                <div className={`absolute inset-0 rounded-full ${mode === "listening" ? "bg-green-500/30" : mode === "speaking" ? "bg-teal-500/20" : "bg-stone-600/30"}`}
-                  style={{ transform: `scale(${1 + (mode === "listening" ? level * 0.8 : 0)})`, transition: "transform 80ms" }} />
-                <div className={`relative flex h-16 w-16 items-center justify-center rounded-full text-3xl ${mode === "listening" ? "bg-green-600" : mode === "speaking" ? "bg-teal-700" : "bg-stone-700"}`}>
-                  {mode === "listening" ? "🎙️" : mode === "speaking" ? "🔊" : "…"}
+            <div className="mt-12 flex flex-col items-center gap-4">
+              <div className="relative grid h-24 w-24 place-items-center">
+                <div className={`absolute inset-0 rounded-full border ${mode === "listening" ? "border-emerald-400/50 bg-emerald-400/10" : mode === "speaking" ? "border-indigo-300/30 bg-indigo-300/[0.06]" : "border-white/10"}`}
+                  style={{ transform: `scale(${1 + (mode === "listening" ? level * 0.8 : 0)})`, transition: "transform 80ms linear" }} />
+                <div className={`relative grid h-16 w-16 place-items-center rounded-full ${mode === "listening" ? "bg-emerald-500 text-white" : mode === "speaking" ? "bg-indigo-400 text-white" : "bg-zinc-800 text-zinc-300"}`}>
+                  <Icon name={mode === "listening" ? "mic" : mode === "speaking" ? "volume" : "dots"} size={26} strokeWidth={mode === "thinking" ? 3 : 1.75} />
                 </div>
               </div>
-              <div className="text-lg text-stone-300">
-                {mode === "listening" ? "Listening — please speak" : mode === "speaking" ? "Anvaya is speaking (you can interrupt)" : "Understanding…"}
-              </div>
+              <div className="text-lg text-zinc-300">{MODE_LABEL[mode]}</div>
             </div>
           </div>
 
-          <div className="mx-auto mb-4 max-h-56 w-full max-w-3xl overflow-y-auto rounded-2xl bg-stone-900 p-4 text-left">
-            {lines.map((l, i) => (
-              <div key={i} className={`py-1 ${l.speaker === "anvaya" ? "text-teal-300" : "text-white"}`}>
-                <span className="mr-2 text-xs uppercase text-stone-500">{l.speaker === "anvaya" ? "Anvaya" : "Patient"}</span>
-                {l.text}
-                {l.speaker === "patient" && l.provider && <span className="ml-2 text-xs text-stone-500">via {PROVIDER_NAME[l.provider] || l.provider}</span>}
-              </div>
-            ))}
-            <div ref={bottom} />
+          <div className="mx-auto mb-6 w-full max-w-3xl px-4">
+            <div className="max-h-56 overflow-y-auto rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3 text-left text-[15px]">
+              {lines.map((l, i) => (
+                <div key={i} className="grid grid-cols-[4.5rem_1fr] gap-3 py-1.5">
+                  <span className={`pt-0.5 text-[11px] font-medium uppercase tracking-[0.08em] ${l.speaker === "anvaya" ? "text-indigo-300/80" : "text-zinc-500"}`}>
+                    {l.speaker === "anvaya" ? "Anvaya" : "Patient"}
+                  </span>
+                  <span className={l.speaker === "anvaya" ? "text-zinc-300" : "text-white"}>
+                    {l.text}
+                    {l.speaker === "patient" && l.provider && <span className="ml-2 text-xs text-zinc-600">via {PROVIDER_NAME[l.provider] || l.provider}</span>}
+                  </span>
+                </div>
+              ))}
+              {lines.length === 0 && <div className="py-1.5 text-zinc-600">Transcript will appear here.</div>}
+              <div ref={bottom} />
+            </div>
           </div>
 
-          <div className="flex justify-center pb-8">
+          <div className="flex justify-center pb-10">
             <button onClick={hangUp}
-              className="rounded-full bg-red-600 px-16 py-6 text-3xl font-bold shadow-xl hover:bg-red-500 active:scale-95">
+              className="inline-flex h-20 items-center gap-3 rounded-full bg-red-600 px-14 text-3xl font-semibold text-white transition-colors hover:bg-red-500 active:bg-red-700 focus-visible:ring-offset-zinc-950">
+              <Icon name="phone-off" size={30} strokeWidth={1.75} />
               End call
             </button>
           </div>
