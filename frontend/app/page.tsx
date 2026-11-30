@@ -31,9 +31,9 @@ export default function Home() {
       {prov && (
         <dl className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-[13px]">
           <div className="flex items-center gap-2"><dt className="text-zinc-500">Listening</dt>
-            <dd className="font-medium text-zinc-800">{prov.stt.length ? prov.stt.map((s) => (s === "wispr" ? "Wispr Flow" : "Gemini")).join(" → ") : "browser"}</dd></div>
+            <dd className="font-medium text-zinc-800">{prov.stt.length ? prov.stt.map((s) => (s === "sarvam" ? "Sarvam AI" : "Gemini")).join(" → ") : "browser"}</dd></div>
           <div className="flex items-center gap-2"><dt className="text-zinc-500">Voice</dt>
-            <dd className="font-medium text-zinc-800">{prov.tts === "gemini" ? "Gemini TTS" : "browser"}</dd></div>
+            <dd className="font-medium text-zinc-800">{prov.tts === "sarvam" ? "Sarvam AI" : prov.tts === "gemini" ? "Gemini TTS" : "browser"}</dd></div>
           <div className="flex items-center gap-2"><dt className="text-zinc-500">Understanding</dt>
             <dd className="font-medium text-zinc-800">{prov.nlu === "gemini" ? "Gemini" : "keywords"}</dd></div>
         </dl>

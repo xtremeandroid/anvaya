@@ -1,7 +1,7 @@
 import os
 os.environ.setdefault("DATABASE_URL", "sqlite://")
 os.environ["GEMINI_API_KEY"] = ""
-os.environ["WISPR_API_KEY"] = ""
+os.environ["SARVAM_API_KEY"] = ""
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine

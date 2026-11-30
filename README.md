@@ -7,7 +7,7 @@ one-page **doctor report**. Patients only speak: no app, no typing. In this prot
 in the browser.
 
 > Built for the Scaler × Wispr Flow hackathon — *Build for the way India talks.*
-> **Wispr Flow** is the primary speech-to-text engine.
+> Speech runs on **Sarvam AI** (built for Indian languages and accents): speech-to-text and Anvaya's voice.
 
 ## Run it
 
@@ -33,17 +33,17 @@ and a deterministic keyword engine understands answers.
 
 | Variable | Used for | Get it |
 |---|---|---|
-| `WISPR_API_KEY` | **Wispr Flow speech-to-text** — primary listening engine. Receives each patient's medicine names as `dictionary_context` and the conversation so far, so "metphormin" / "sugar wali" are heard correctly. | https://platform.wisprflow.ai |
-| `GEMINI_API_KEY` | Understanding answers as strict JSON, translation of patient quotes for the doctor, and fallback speech-to-text | https://aistudio.google.com → Get API key |
+| `SARVAM_API_KEY` | **Sarvam AI** — speech-to-text (`saaras:v3`) and Anvaya's voice (`bulbul:v3`, voices Priya / Kavitha) | https://dashboard.sarvam.ai |
+| `GEMINI_API_KEY` | Understanding answers as strict JSON, translating patient quotes for the doctor, fallback speech-to-text | https://aistudio.google.com → Get API key |
 | `GEMINI_MODEL` | override (default `gemini-3.1-flash-lite`; falls back to other Flash models automatically when one is overloaded) | |
 | `GEMINI_TTS_MODEL` | optional: a Gemini TTS model name, if your key has one. Empty = Anvaya speaks with the browser voice | |
 
-Check what is active: `curl localhost:8000/health/providers`. The call screen also shows badges ("Listening: Wispr Flow · Voice: Gemini").
+Check what is active: `curl localhost:8000/health/providers`. The call screen also shows badges ("Listening: Sarvam AI · Voice: Sarvam AI").
 
 **Fallback chain** (the spec's "STT or LLM failure" rule):
-- Listening: Wispr Flow → Gemini audio → browser speech recognition
+- Listening: Sarvam `saaras:v3` (romanized Hindi/Marathi, Tamil script) → Gemini audio → browser speech recognition
 - Understanding: Gemini strict JSON → keyword classifier (Hindi/Tamil/Marathi/English, numbers in words)
-- Voice: Gemini TTS when `GEMINI_TTS_MODEL` is set (cached per line) → browser speech synthesis
+- Voice: Sarvam `bulbul:v3` (cached per line) → Gemini TTS if `GEMINI_TTS_MODEL` is set → browser speech synthesis
 - Red-flag detection **always** runs on keywords too, so it never depends on an LLM.
 
 ## How it works
@@ -51,10 +51,10 @@ Check what is active: `curl localhost:8000/health/providers`. The call screen al
 ```
 Browser (Next.js)                         FastAPI                               Postgres
  phone screen: mic + VAD + barge-in ──▶ /calls/{id}/turn  (16 kHz WAV)
-   plays Anvaya's voice ◀────────────    STT: Wispr → Gemini → (browser)
+   plays Anvaya's voice ◀────────────    STT: Sarvam → Gemini → (browser)
  family dashboard / doctor report ──▶   NLU: Gemini JSON → keywords
                                          CallEngine (deterministic script) ──▶ dose_events, symptoms,
-                                         TTS: Gemini → (browser)                alerts, calls, medicines
+                                         TTS: Sarvam → (browser)                alerts, calls, medicines
 ```
 
 **The engine decides every question; the LLM only reads answers.** Each answer becomes

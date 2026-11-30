@@ -46,7 +46,7 @@ NO = ["nahi", "nahin", "nai", "na", "nako", "no", "not", "never", "illai", "illa
       "சாப்பிடல", "galat", "chukiche"]
 LATER = ["baad mein", "baad me", "bad me", "abhi nahi", "thodi der", "thodi der baad", "nantar", "later",
          "not now", "busy", "அப்புறம்", "பிறகு", "aprom", "appuram", "apram"]
-TAKEN = ["le li", "le liya", "li", "liya", "li thi", "kha li", "kha liya", "khayi", "khaa li", "ghetli", "ghetla",
+TAKEN = ["le li", "le liya", "leli", "lili", "lily", "li", "liya", "li thi", "kha li", "kha liya", "khayi", "khaa li", "ghetli", "ghetla",
          "ghetle", "took", "taken", "take it", "took it", "had it", "sapten", "saptten", "saapten",
          "சாப்பிட்டேன்", "போட்டுட்டேன்", "எடுத்துட்டேன்", "போட்டேன்", "சாப்டேன்"]
 PENDING = ["abhi leta", "abhi leti", "abhi lunga", "abhi lungi", "le leta", "le leti", "le lunga", "le lungi",

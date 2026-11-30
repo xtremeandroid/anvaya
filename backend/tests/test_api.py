@@ -51,7 +51,7 @@ def test_call_flow_over_api(client, db):
 import io
 import wave
 
-from app.providers import ProviderError, gemini, wispr
+from app.providers import ProviderError, gemini, sarvam
 
 
 def _wav() -> bytes:
@@ -67,20 +67,23 @@ def _start(client, db):
     return client.post("/calls", json={"patient_id": kamla.id, "slot": "morning"}).json()["call_id"]
 
 
-def test_turn_with_audio_uses_wispr(client, db, monkeypatch):
-    monkeypatch.setattr(wispr, "available", lambda: True)
-    monkeypatch.setattr(wispr, "transcribe", lambda *a, **k: "haan bolo")
+def test_turn_with_audio_uses_sarvam(client, db, monkeypatch):
+    monkeypatch.setattr(sarvam, "available", lambda: True)
+    monkeypatch.setattr(sarvam, "transcribe", lambda *a, **k: "haan bolo")
+    monkeypatch.setattr(sarvam, "tts", lambda *a, **k: _wav())
     cid = _start(client, db)
     t = client.post(f"/calls/{cid}/turn", files={"audio": ("a.wav", _wav(), "audio/wav")}).json()
-    assert t["stt_provider"] == "wispr" and t["patient_text"] == "haan bolo"
+    assert t["stt_provider"] == "sarvam" and t["patient_text"] == "haan bolo"
+    assert t["tts_provider"] == "sarvam" and t["audio_b64"]
     assert t["step"] == "dose"
 
 
 def test_stt_falls_back_to_gemini(client, db, monkeypatch):
     def boom(*a, **k):
         raise ProviderError("x")
-    monkeypatch.setattr(wispr, "available", lambda: True)
-    monkeypatch.setattr(wispr, "transcribe", boom)
+    monkeypatch.setattr(sarvam, "available", lambda: True)
+    monkeypatch.setattr(sarvam, "transcribe", boom)
+    monkeypatch.setattr(sarvam, "tts", boom)
     monkeypatch.setattr(gemini, "available", lambda: True)
     monkeypatch.setattr(gemini, "transcribe", lambda *a, **k: "haan bolo")
     monkeypatch.setattr(gemini, "generate_json", boom)
