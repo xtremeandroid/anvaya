@@ -19,9 +19,12 @@ class Settings(BaseSettings):
     openai_tts_voice: str = "coral"
     # Which providers to use, tried in order (comma-separated). Switch providers by editing .env only.
     # Names: sarvam, openai, gemini. A provider without its API key is skipped.
-    stt_providers: str = "sarvam,gemini,openai"
-    tts_providers: str = "sarvam,gemini,openai"
-    llm_providers: str = "gemini,openai"
+    # Defaults = best per task from real Hindi calls: OpenAI hears best (uses the question as context),
+    # Sarvam has the most natural Indian voices, OpenAI nano understands reliably while Gemini is often overloaded.
+    stt_providers: str = "openai,sarvam,gemini"
+    tts_providers: str = "sarvam,openai,gemini"
+    llm_providers: str = "openai,gemini"
+    openai_stt_timeout: float = 6.0  # slower than this -> fall back to Sarvam instead of making the patient wait
     audio_dir: str = "./data/audio"
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
     cors_origin_regex: str = r"http://(localhost|127\.0\.0\.1)(:\d+)?|https://[a-z0-9-]+\.vercel\.app"

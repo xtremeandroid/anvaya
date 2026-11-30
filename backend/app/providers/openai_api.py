@@ -42,7 +42,7 @@ def transcribe(wav: bytes, language: str, hints: list[str] | None = None, questi
     if not available():
         raise ProviderError("openai unavailable")
     try:
-        r = httpx.post(f"{BASE}/audio/transcriptions", headers=_headers(), timeout=20,
+        r = httpx.post(f"{BASE}/audio/transcriptions", headers=_headers(), timeout=settings.openai_stt_timeout,
                        data={"model": settings.openai_stt_model, "language": language,
                              "prompt": stt_prompt(language, question, hints or [])},
                        files={"file": ("turn.wav", wav, "audio/wav")})

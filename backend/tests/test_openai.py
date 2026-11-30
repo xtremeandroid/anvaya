@@ -61,11 +61,24 @@ def test_stt_prompt_script_per_language():
     assert "Tamil script" in openai_api.stt_prompt("ta", None, [])
 
 
-def test_defaults_keep_previous_providers_first(monkeypatch):
-    for m in (openai_api, sarvam, gemini):
-        monkeypatch.setattr(m, "available", lambda: True)
-    assert speech.stt_providers() == ["sarvam", "gemini", "openai"]
-    assert speech.tts_provider() == "sarvam" and llm.name() == "gemini"
+def test_defaults_are_best_per_task():
+    from app.config import Settings
+    f = Settings.model_fields
+    assert f["stt_providers"].default == "openai,sarvam,gemini"   # most accurate hearing first
+    assert f["tts_providers"].default == "sarvam,openai,gemini"   # natural Indian voices first
+    assert f["llm_providers"].default == "openai,gemini"
+
+
+def test_slow_openai_stt_falls_back_to_sarvam(monkeypatch):
+    import httpx
+    monkeypatch.setattr(settings, "stt_providers", "openai,sarvam")
+    monkeypatch.setattr(openai_api, "available", lambda: True)
+    monkeypatch.setattr(sarvam, "available", lambda: True)
+    monkeypatch.setattr(sarvam, "transcribe", lambda *a, **k: "haan")
+    def slow(*a, **k):
+        raise httpx.ReadTimeout("took too long")
+    monkeypatch.setattr(httpx, "post", slow)
+    assert speech.stt(b"wav", "hi", [], []) == ("haan", "sarvam")
 
 
 def test_openai_only(monkeypatch):
