@@ -83,7 +83,7 @@ SYMPTOMS = {
     "swelling": ["sujan", "soojan", "swelling", "வீக்கம்"],
     "palpitations": ["ghabrahat", "dhadkan", "palpitation", "படபடப்பு"],
 }
-WELL_OK = ["theek", "thik", "achha", "acchi", "achhi", "badhiya", "sahi", "fine", "good", "ok", "okay", "well",
+WELL_OK = ["theek", "thik", "achha", "acchi", "achhi", "badhiya", "badiya", "bdiya", "badhia", "badia", "badhiyaa", "sahi", "fine", "good", "ok", "okay", "well",
            "changli", "chaangli", "bari", "nalla", "நல்லா", "பரவாயில்லை", "சரி", "நன்றாக"]
 WELL_BAD = ["nahi", "nahin", "kam", "kharab", "bura", "buri", "problem", "takleef", "bad", "poor", "not", "illai",
             "இல்லை", "கம்மி", "சரியில்ல", "வரல", "bekar", "pareshan"]

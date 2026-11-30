@@ -71,8 +71,13 @@ class CallEngine:
                 self.state["cur"] = {"step": "close_summary", "med": None}
             return self._ask()
         if r.intent == "off_topic" and cur["step"] not in ("greeting_inbound", "anything_else", "wellbeing_followup"):
+            if self.state.get("reask", 0) >= 1:   # second time off track: move on, never loop
+                return self._low_confidence(text)
+            self.state["reask"] = 1
             self._say("off_topic")
             return self._ask()
+        if cur["step"] == "stock" and kw._has(kw.norm(text), kw.UNSURE):
+            return self._stock_unknown()
         if confidence < LOW_CONF or r.confidence < LOW_CONF or r.intent == "unclear":
             return self._low_confidence(text)
         self.state["reask"] = 0
@@ -168,14 +173,33 @@ class CallEngine:
                     f"{m.brand}: {m.stock} tablets left (~{f['days_left']} days). Please arrange a refill.")
         return self._next()
 
+    def _stock_unknown(self) -> TurnOut:
+        """'Pata nahi' is a real answer for a pill count: tell the family, don't re-ask."""
+        m = self._med(self.state["cur"]["med"])
+        self._alert("high", "low_stock", f"{m.brand} is running low and the patient doesn't know how many are left. "
+                                         f"Please check and arrange a refill.")
+        self._say("unclear_saved")
+        return self._next()
+
     def _on_close_summary(self, text, r: NLUResult):
         if r.intent == "no":
-            self.state["cur"] = {"step": "which_wrong", "med": None}
+            if self.state.get("summary_rejected"):
+                # Second "no": don't interrogate an elderly patient — hand it to the family.
+                done = "; ".join(f"{self._med(int(mid)).brand}: {a['status']}" for mid, a in self.state["answers"].items())
+                self._alert("normal", "unclear", f"Patient said today's summary was wrong twice — please check. Recorded: {done}")
+                self._say("unclear_saved")
+                return self._close()
+            self.state["summary_rejected"] = True
+            ids = list(self.state["answers"].keys())
+            # Only one medicine discussed: ask about it directly instead of "which medicine?"
+            self.state["cur"] = {"step": "which_wrong", "med": int(ids[0]) if len(ids) == 1 else None}
             return self._ask()
         return self._close()
 
     def _on_which_wrong(self, text, r: NLUResult):
         if r.medicine_id and r.status:
+            if (self.state["answers"].get(str(r.medicine_id)) or {}).get("status") == r.status:
+                return self._close()  # same as already recorded: nothing to change, don't re-read the summary
             self._apply_correction(r.medicine_id, r.status, kw.detect_slot(text) or self.call.slot)
             self.state["cur"] = {"step": "close_summary", "med": None}
             return self._ask()
@@ -262,7 +286,8 @@ class CallEngine:
         q = [{"step": "dose", "med": m.id} for m in meds]
         if not self.state.get("recheck"):
             q += [{"step": "wellbeing_sleep", "med": None}, {"step": "wellbeing_appetite", "med": None}]
-            q += [{"step": "stock", "med": m.id} for m in self._active_meds() if stock.days_left(m) < stock.LOW_DAYS]
+            # only medicines this call is about — asking about a morning pill in the evening confuses people
+            q += [{"step": "stock", "med": m.id} for m in meds if stock.days_left(m) < stock.LOW_DAYS]
         q.append({"step": "close_summary", "med": None})
         return q
 
@@ -305,7 +330,9 @@ class CallEngine:
         if step == "dose":
             return self._emit("ask_dose", brand=med.brand, look=med.look(self.lang), look_en=med.look_en)
         if step == "stock":
-            return self._emit("ask_stock", brand=med.brand)
+            return self._emit("ask_stock", brand=med.brand, look=med.look(self.lang), look_en=med.look_en)
+        if step == "which_wrong" and med:
+            return self._emit("ask_dose_check", brand=med.brand)
         if step == "stock_confirm":
             n = self.state["pending_number"]
             return self._emit("confirm_number", number_words=kw.number_words(n, self.lang), number=n)

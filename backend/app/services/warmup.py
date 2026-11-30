@@ -23,7 +23,8 @@ def lines_for(p: Patient) -> list[str]:
         if m.active:
             out.append(T.line(lang, "ask_dose", brand=m.brand, look=m.look(lang), **common)[0])
             out.append(T.line(lang, "ask_dose_simple", brand=m.brand, **common)[0])
-            out.append(T.line(lang, "ask_stock", brand=m.brand, **common)[0])
+            out.append(T.line(lang, "ask_stock", brand=m.brand, look=m.look(lang), look_en=m.look_en, **common)[0])
+            out.append(T.line(lang, "ask_dose_check", brand=m.brand, **common)[0])
     for key in ("ask_reason", "ask_since", "ask_sleep", "ask_appetite", "wellbeing_followup", "red_flag",
                 "anything_else", "concern_recorded", "bye_later", "bye_silence", "ask_which_wrong"):
         out.append(T.line(lang, key, **common)[0])
