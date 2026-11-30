@@ -40,7 +40,10 @@ Rules:
 - If the patient corrects themselves mid-sentence, the LAST statement wins.
 - medicine_id must be one of the ids above or null. Never invent one.
 - confidence 0..1: below 0.6 if you are not sure what they meant. Never guess.
-- symptoms: English snake_case. Always include chest_pain, breathlessness, fainting, confusion, blood_in_cough if mentioned.
+- symptoms: ONLY symptoms the patient actually said in THIS sentence, English snake_case (e.g. knee_pain, dizziness).
+  Use [] if they said none. NEVER list a symptom they did not say — a wrong emergency symptom ends the call.
+- Emergency symptoms are chest_pain, breathlessness, fainting, confusion, blood_in_cough: include one ONLY if the patient
+  described it, and put the exact words they used for it in evidence (copied from their sentence).
 - value: any number spoken (tablet count, sugar or BP reading), as a number.
 - translation_en: faithful English translation of what the patient said.
 {_ack_rule(ctx)}Patient said: "{text}"
@@ -84,8 +87,25 @@ def classify(text: str, ctx: NLUContext) -> NLUResult:
     ids = {m.id for m in ctx.medicines}
     if result.medicine_id is not None and result.medicine_id not in ids:
         result.medicine_id = None
-    result.symptoms = list(dict.fromkeys([*kw.detect_red_flags(text or ""), *result.symptoms]))
+    result.symptoms = _verified_symptoms(text or "", result)
     return result
+
+
+EMERGENCY = {"chest_pain", "breathlessness", "fainting", "confusion", "blood_in_cough"}
+
+
+def _verified_symptoms(text: str, r: NLUResult) -> list[str]:
+    """Fixed emergency check first. An emergency only the LLM reports is kept only if its quoted evidence
+    really appears in what the patient said (small models were seen listing every red flag for "Haan le li")."""
+    fixed = kw.detect_red_flags(text)
+    said = kw.norm(text)
+    ev = kw.norm(r.evidence or "")
+    llm_ok = len(ev) >= 4 and ev in said
+    kept = [s for s in r.symptoms if s not in EMERGENCY or s in fixed or llm_ok]
+    dropped = [s for s in r.symptoms if s not in kept]
+    if dropped:
+        log.warning("nlu: dropped unverified emergency symptoms %s for %r (evidence %r)", dropped, text, r.evidence)
+    return list(dict.fromkeys([*fixed, *kept]))
 
 
 def _understand(text: str, ctx: NLUContext) -> NLUResult | None:

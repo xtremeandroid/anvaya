@@ -69,3 +69,32 @@ def test_red_flags_always_added_even_if_model_misses_them(models):
 def test_prompt_asks_for_side_remarks_on_every_step():
     p = nlu._prompt("haan le li, ghutne mein dard hai", CTX)
     assert "extra:" in p and "ack:" in p
+
+
+def test_llm_red_flags_without_evidence_are_dropped(models):
+    """gpt-5.4-nano listed ALL red flags for a plain 'Haan le li' 3 of 4 times -> call ended with an emergency."""
+    models.openai = {"intent": "taken", "status": "taken", "medicine_id": 1, "confidence": 0.9,
+                     "symptoms": ["chest_pain", "breathlessness", "fainting", "confusion", "blood_in_cough"]}
+    assert nlu.classify("Haan le li", CTX).symptoms == []
+
+
+def test_llm_red_flag_kept_when_its_quote_is_really_in_the_sentence(models):
+    models.openai = {"intent": "concern", "confidence": 0.9, "symptoms": ["breathlessness"],
+                     "evidence": "saans lena mushkil"}
+    assert "breathlessness" in nlu.classify("aaj saans lena mushkil ho raha hai", CTX).symptoms
+
+
+def test_llm_red_flag_with_made_up_quote_is_dropped(models):
+    models.openai = {"intent": "not_taken", "status": "missed", "confidence": 0.9, "symptoms": ["chest_pain"],
+                     "evidence": "seene mein dard"}
+    assert nlu.classify("Nahi li, khatam ho gayi thi", CTX).symptoms == []
+
+
+def test_ordinary_symptoms_from_llm_are_kept(models):
+    models.openai = {"intent": "taken", "status": "taken", "confidence": 0.9, "symptoms": ["knee_pain"]}
+    assert nlu.classify("haan le li, ghutne mein dard hai", CTX).symptoms == ["knee_pain"]
+
+
+def test_prompt_never_says_always_include_symptoms():
+    p = nlu._prompt("haan le li", CTX)
+    assert "Always include" not in p and "NEVER" in p and "evidence" in p
