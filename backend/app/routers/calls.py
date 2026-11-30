@@ -1,0 +1,122 @@
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app import clock
+from app.db import get_db
+from app.engine.call_engine import CallEngine
+from app.models import Call, Patient
+from app.schemas import TurnOut
+from app.services import retries
+
+router = APIRouter()
+
+
+class StartCall(BaseModel):
+    patient_id: int
+    direction: str = "outbound"
+    slot: str | None = None
+
+
+def default_slot() -> str:
+    return "morning" if clock.now().hour < 15 else "evening"
+
+
+def _call(db: Session, cid: int) -> Call:
+    c = db.get(Call, cid)
+    if not c:
+        raise HTTPException(404, "call not found")
+    return c
+
+
+def finalize(turn: TurnOut) -> TurnOut:
+    """Hook for TTS (Task 6)."""
+    return turn
+
+
+def call_dict(c: Call) -> dict:
+    return {"id": c.id, "patient_id": c.patient_id, "direction": c.direction, "slot": c.slot, "status": c.status,
+            "scheduled_at": c.scheduled_at, "attempt": c.attempt, "outcome": c.outcome}
+
+
+@router.post("/calls")
+def start_call(body: StartCall, db: Session = Depends(get_db)):
+    if not db.get(Patient, body.patient_id):
+        raise HTTPException(404, "patient not found")
+    c = Call(patient_id=body.patient_id, direction=body.direction,
+             slot=body.slot or default_slot(), status="ringing", attempt=1, state={}, transcript=[],
+             scheduled_at=clock.now())
+    db.add(c)
+    db.commit()
+    return {"call_id": c.id, "turn": finalize(CallEngine(db, c).start())}
+
+
+@router.post("/patients/{pid}/ring")
+def ring(pid: int, slot: str | None = None, db: Session = Depends(get_db)):
+    c = Call(patient_id=pid, direction="outbound", slot=slot or default_slot(), status="ringing", attempt=1,
+             state={}, transcript=[], scheduled_at=clock.now())
+    db.add(c)
+    db.commit()
+    return call_dict(c)
+
+
+@router.get("/patients/{pid}/incoming")
+def incoming(pid: int, db: Session = Depends(get_db)):
+    c = db.query(Call).filter_by(patient_id=pid, status="ringing").order_by(Call.id.desc()).first()
+    if not c:
+        c = (db.query(Call).filter(Call.patient_id == pid, Call.status == "scheduled", Call.scheduled_at <= clock.now())
+             .order_by(Call.scheduled_at).first())
+        if c:
+            c.status = "ringing"
+            db.commit()
+    return call_dict(c) if c else None
+
+
+@router.post("/calls/{cid}/accept")
+def accept(cid: int, db: Session = Depends(get_db)):
+    c = _call(db, cid)
+    return {"call_id": c.id, "turn": finalize(CallEngine(db, c).start())}
+
+
+@router.post("/calls/{cid}/decline")
+def decline(cid: int, db: Session = Depends(get_db)):
+    c = _call(db, cid)
+    nxt = retries.register_miss(db, c)
+    return {"ok": True, "next": call_dict(nxt) if nxt else None}
+
+
+@router.post("/calls/{cid}/retry-now")
+def retry_now(cid: int, db: Session = Depends(get_db)):
+    c = _call(db, cid)
+    c.status, c.scheduled_at = "ringing", clock.now()
+    db.commit()
+    return call_dict(c)
+
+
+@router.post("/calls/{cid}/end")
+def end(cid: int, db: Session = Depends(get_db)):
+    c = _call(db, cid)
+    if c.status in ("in_progress", "ringing"):
+        c.status, c.outcome, c.ended_at = "completed", c.outcome or "hung_up", clock.now()
+        db.commit()
+    return call_dict(c)
+
+
+@router.post("/calls/{cid}/turn", response_model=TurnOut)
+async def turn(cid: int, audio: UploadFile | None = File(None), text: str | None = Form(None),
+               stt_provider: str | None = Form(None), event: str = Form("speech"),
+               db: Session = Depends(get_db)):
+    c = _call(db, cid)
+    if c.status != "in_progress":
+        raise HTTPException(409, "call not in progress")
+    from app.routers import call_audio
+    patient_text, provider, conf = await call_audio.resolve_text(db, c, audio, text, stt_provider, event)
+    t = CallEngine(db, c).handle(patient_text, event=event, confidence=conf)
+    t.patient_text, t.stt_provider = patient_text, provider
+    return finalize(t)
+
+
+@router.get("/calls/{cid}")
+def get_call(cid: int, db: Session = Depends(get_db)):
+    c = _call(db, cid)
+    return {**call_dict(c), "transcript": c.transcript}

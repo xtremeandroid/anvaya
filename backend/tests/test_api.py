@@ -34,3 +34,15 @@ def test_ack_alert(client, db):
     a = db.query(Alert).filter(Alert.acknowledged_at.is_(None)).first()
     r = client.post(f"/alerts/{a.id}/ack").json()
     assert r["acknowledged_at"] is not None
+
+
+def test_call_flow_over_api(client, db):
+    seed(db)
+    kamla = db.query(Patient).filter_by(name="Kamla Sharma").one()
+    r = client.post(f"/patients/{kamla.id}/ring", params={"slot": "morning"}).json()
+    inc = client.get(f"/patients/{kamla.id}/incoming").json()
+    assert inc["id"] == r["id"]
+    t = client.post(f"/calls/{r['id']}/accept").json()["turn"]
+    assert t["line"].startswith("Namaste Sharma ji")
+    t = client.post(f"/calls/{r['id']}/turn", data={"text": "baad mein"}).json()
+    assert t["ended"] is True
