@@ -57,8 +57,12 @@ test("B2 caregiver rings → patient accepts → Hindi voice conversation → da
 
   await page.bringToFront();
   await page.reload();
-  const card = page.locator("section", { hasText: "Kamla Sharma" }).filter({ hasText: "Amlodipine" }).first();
-  await expect(card.getByText("side effect").first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/reports dizziness/).first()).toBeVisible({ timeout: 15_000 });
+  const today = (await (await request.get(`${API}/patients/${kamla}`)).json()).today;
+  const am = today.find((t: any) => t.brand === "Amlodipine" && t.slot === "morning" || t.brand === "Amlodipine");
+  expect(am.status).toBe("missed");
+  expect(am.reason).toBe("side_effect");
+  await expect(page.getByText(/side effect/).first()).toBeVisible();
   await page.screenshot({ path: "screens/dashboard-after-call.png", fullPage: true });
 });
 
