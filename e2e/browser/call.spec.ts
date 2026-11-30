@@ -153,3 +153,23 @@ test("B8 background noise (fan, knocks) is ignored; real speech still works", as
   await expect(phone.getByText(/Likh liya/).first()).toBeVisible({ timeout: 30_000 });
   await phone.getByRole("button", { name: "End call" }).click();
 });
+
+test("B9 single-word answers ('haan', 'nahi', 'bhool gayi') are each heard first time", async ({ context, request }) => {
+  const kamla = await patientId(request, "Kamla Sharma");
+  expect((await request.post(`${API}/patients/${kamla}/ring?slot=morning`)).ok()).toBeTruthy();
+  const phone = await context.newPage();
+  await installFakeMic(phone);
+  await phone.goto(`/call/${kamla}`);
+  await phone.getByRole("button", { name: "Accept" }).click();
+  await expect(phone.getByText(/Namaste Sharma ji/).first()).toBeVisible();
+  await phone.waitForFunction(() => (window as any).__anvayaVad === true, null, { timeout: 30_000 });
+  await speak(phone, "hi_word_haan");
+  await expect(phone.getByText("Metformin, safed gol goli, le li?").first()).toBeVisible({ timeout: 20_000 });
+  await speak(phone, "hi_word_nahi");
+  await expect(phone.getByText(/Kyun reh gayi/).first()).toBeVisible({ timeout: 20_000 });
+  await speak(phone, "hi_word_bhool");
+  await expect(phone.getByText(/Amlodipine, chhoti peeli goli/).first()).toBeVisible({ timeout: 20_000 });
+  // every word got through on the first try: no re-asks, no "are you there?"
+  await expect(phone.getByText(/Sirf haan ya na|Aap sun rahe hain/)).toHaveCount(0);
+  await phone.getByRole("button", { name: "End call" }).click();
+});

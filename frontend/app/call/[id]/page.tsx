@@ -102,7 +102,7 @@ export default function CallPage({ params }: { params: { id: string } }) {
           setMode("thinking");
           if (r.kind === "speech") {
             try {
-              next = await ackThen(sendTurn(callId.current!, { audio: r.wav }), r.ms);
+              next = await ackThen(sendTurn(callId.current!, { audio: r.wav, speechScore: r.score }), r.ms);
             } catch (e: any) {
               if (e?.status === 424 && browserSttAvailable()) serverStt.current = false; // re-listen with browser STT
               else throw e;

@@ -3,7 +3,7 @@
 // playback of server TTS (or browser speechSynthesis when the server has no voice).
 import { BCP47 } from "./api";
 
-export type ListenResult = { kind: "speech"; wav: Blob; ms: number } | { kind: "silence" } | { kind: "noisy" };
+export type ListenResult = { kind: "speech"; wav: Blob; ms: number; score: number } | { kind: "silence" } | { kind: "noisy" };
 
 const FRAME_MS = 50;
 const START_MS = 150;        // speech must last this long to count
@@ -11,11 +11,19 @@ const END_MS = 900;          // trailing quiet that ends an utterance (elders pa
 const SILENCE_MS = 8000;     // nobody spoke
 const MAX_UTTER_MS = 15000;  // hard cap; never-ending sound = noisy room
 const BARGE_MS = 400;        // real speech needed to interrupt Anvaya (noise never does)
-// Silero speech probability: start above SPEECH_ON, end only after it stays below SPEECH_OFF
-const SPEECH_ON = 0.6;
-const SPEECH_ON_WHILE_SPEAKING = 0.85; // stricter while Anvaya talks (speaker echo)
-const SPEECH_OFF = 0.35;
+// Loudness finds the sound; Silero decides whether it was speech. Silero needs a little context,
+// so a single short word ("haan") peaks around 0.5 while fans/knocks stay under 0.2 — we judge a
+// sound by its *peak* score, never by a few consecutive frames (that dropped short words).
+const SPEECH_VERIFY = 0.35;  // peak score that makes a sound speech (measured: noise <=0.16, "haan" ~0.54)
+const SPEECH_OFF = 0.35;     // after speech, score below this (with sound still loud) = talking stopped
+const NOISE_GIVEUP_MS = 1200; // this long loud with no speech-like peak = steady noise (fan/TV hum): drop it
+const BARGE_PEAK = 0.6;      // interrupting Anvaya needs a confident score (her voice may echo)
 const PREROLL_MS = 800;       // audio kept from before speech is confirmed (Silero confirms ~200-300 ms late)
+
+/** Detector decisions, only when window.__anvayaDebug is set (tests / troubleshooting). */
+function vadLog(event: string, data: object) {
+  if ((window as unknown as { __anvayaDebug?: boolean }).__anvayaDebug) console.log(`[vad] ${event} ${JSON.stringify(data)}`);
+}
 
 export class VoiceIO {
   private ctx!: AudioContext;
@@ -36,6 +44,8 @@ export class VoiceIO {
   private vad: { destroy?: () => void; pause?: () => void } | null = null;
   private vadReady = false;
   private prob = 0; // latest Silero speech probability (0..1)
+  private peak = 0; // highest probability since the current sound started (updated every Silero frame)
+  private loudRun = 0; // ms the mic has been continuously loud, tracked even while not listening
   level = 0;
 
   async init() {
@@ -76,7 +86,7 @@ export class VoiceIO {
         pauseStream: async () => {},
         resumeStream: async (st: MediaStream) => st,
         startOnLoad: true,
-        onFrameProcessed: (p: { isSpeech: number }) => { this.prob = p.isSpeech; },
+        onFrameProcessed: (p: { isSpeech: number }) => { this.prob = p.isSpeech; if (p.isSpeech > this.peak) this.peak = p.isSpeech; },
       });
       if (!this.stream?.active) { vad.destroy?.(); return; }
       this.vad = vad;
@@ -87,18 +97,8 @@ export class VoiceIO {
     }
   }
 
-  /** Is this frame someone talking? Silero decides when loaded; loudness alone otherwise. */
-  private voiced(rms: number) {
-    const loud = rms > this.threshold();
-    if (!this.vadReady) return loud;
-    return loud && this.prob >= (this.speaking ? SPEECH_ON_WHILE_SPEAKING : SPEECH_ON);
-  }
-
-  /** Has the talking stopped? (hysteresis: a short dip inside a word doesn't end it) */
-  private unvoiced(rms: number) {
-    if (!this.vadReady) return rms <= this.threshold();
-    return this.prob < SPEECH_OFF || rms <= this.floor * 2;
-  }
+  /** Was the current sound speech? Without Silero we can only trust loudness. */
+  private isSpeech(min = SPEECH_VERIFY) { return !this.vadReady || this.peak >= min; }
 
   onLevel(cb: (l: number) => void) { this.levelCb = cb; }
 
@@ -115,6 +115,9 @@ export class VoiceIO {
     this.level = rms;
     if (rms < this.threshold() && !this.recording) this.floor = this.floor * 0.97 + rms * 0.03;
     this.levelCb?.(Math.min(1, rms / (this.threshold() * 3)));
+    this.loudRun = rms > this.threshold() ? this.loudRun + FRAME_MS : 0;
+    const w = window as unknown as { __anvayaDebug?: boolean; __anvayaTrace?: number[][] };
+    if (w.__anvayaDebug) (w.__anvayaTrace ||= []).push([Math.round(rms * 1e4) / 1e4, Math.round(this.prob * 100) / 100, Math.round(this.threshold() * 1e4) / 1e4, Math.round(this.peak * 100) / 100]);
     this.onFrame?.(rms);
   }
 
@@ -129,8 +132,8 @@ export class VoiceIO {
     let settled = false;
     return new Promise((resolve) => {
       const handler = (rms: number) => {
-        if (this.voiced(rms)) above += FRAME_MS; else above = 0;
-        if (above >= BARGE_MS && !this.bargedIn) {
+        if (rms > this.threshold()) above += FRAME_MS; else { above = 0; this.peak = 0; }
+        if (above >= BARGE_MS && this.isSpeech(BARGE_PEAK) && !this.bargedIn) {
           this.bargedIn = true;
           this.startRecording();
           done();
@@ -179,26 +182,40 @@ export class VoiceIO {
     this.recording = true;
   }
 
-  /** Wait for one utterance. If the patient barged in, recording already started. */
+  /** Wait for one utterance. If the patient barged in, recording already started.
+   *  Loudness opens a segment (so short words are never clipped); when it closes, the segment is
+   *  sent only if Silero's peak score says it was speech — coughs, knocks and fans are dropped and
+   *  we keep listening. */
   listen(): Promise<ListenResult> {
     return new Promise((resolve) => {
-      let waited = 0, above = 0, quiet = 0, utter = 0;
+      let waited = 0, quiet = 0, utter = 0;
       let inSpeech = this.recording; // barge-in carried over
-      if (!inSpeech) { this.preroll = []; }
+      // A word already under way when listening starts (patient answered over Anvaya's last
+      // syllable) keeps its head start and its pre-roll audio; otherwise drop Anvaya's own tail.
+      let above = inSpeech ? 0 : this.loudRun;
+      if (!inSpeech && above === 0) { this.preroll = []; this.peak = 0; }
       const w = window as unknown as { __anvayaListening?: boolean };
       w.__anvayaListening = true; // test hook: E2E waits on this before "speaking"
       const finish = (r: ListenResult) => { w.__anvayaListening = false; this.onFrame = null; this.recording = false; resolve(r); };
+      const drop = () => { inSpeech = false; this.recording = false; this.chunks = []; this.preroll = []; utter = 0; quiet = 0; above = 0; this.peak = 0; };
       this.onFrame = (rms) => {
+        waited += FRAME_MS;
+        const loud = rms > this.threshold();
         if (!inSpeech) {
-          waited += FRAME_MS;
-          above = this.voiced(rms) ? above + FRAME_MS : 0;
-          if (above >= START_MS) { inSpeech = true; this.startRecording(); }
+          if (loud) above += FRAME_MS; else { above = 0; this.peak = 0; }
+          if (above >= START_MS) { inSpeech = true; this.startRecording(); vadLog("start", { peak: this.peak, prob: this.prob }); }
           else if (waited >= SILENCE_MS) finish({ kind: "silence" });
           return;
         }
         utter += FRAME_MS;
-        quiet = this.unvoiced(rms) ? quiet + FRAME_MS : 0;
-        if (quiet >= END_MS) finish({ kind: "speech", wav: this.encodeWav(), ms: utter - quiet });
+        // talking stopped: room went quiet, or Silero says speech ended while noise carries on
+        const stopped = !loud || (this.vadReady && this.peak >= SPEECH_VERIFY && this.prob < SPEECH_OFF);
+        quiet = stopped ? quiet + FRAME_MS : 0;
+        if (quiet >= END_MS) {
+          vadLog(this.isSpeech() ? "send" : "drop-blip", { peak: this.peak, prob: this.prob, utter, ready: this.vadReady });
+          if (this.isSpeech()) finish({ kind: "speech", wav: this.encodeWav(), ms: utter - quiet, score: this.vadReady ? this.peak : -1 });
+          else drop(); // cough / knock / click: ignore, keep listening
+        } else if (this.vadReady && !this.isSpeech() && utter >= NOISE_GIVEUP_MS) { vadLog("drop-noise", { peak: this.peak, utter }); drop(); } // steady fan / hum
         else if (utter >= MAX_UTTER_MS) finish({ kind: "noisy" });
       };
     });

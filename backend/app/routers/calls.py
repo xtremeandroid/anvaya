@@ -123,15 +123,17 @@ def end(cid: int, db: Session = Depends(get_db)):
 @router.post("/calls/{cid}/turn", response_model=TurnOut)
 def turn(cid: int, audio: UploadFile | None = File(None), text: str | None = Form(None),
                stt_provider: str | None = Form(None), event: str = Form("speech"),
-               db: Session = Depends(get_db)):
+               speech_score: float | None = Form(None), db: Session = Depends(get_db)):
     c = _call(db, cid)
     if c.status != "in_progress":
         raise HTTPException(409, "call not in progress")
     from app.routers import call_audio
     # sync def: FastAPI runs it in a worker thread, so slow STT/LLM/TTS never blocks dashboard polling
     patient_text, provider, conf = call_audio.resolve_text(db, c, audio, text, stt_provider, event)
-    if audio is not None and event == "speech" and not re.search(r"\w", patient_text or ""):
+    confirmed_speech = speech_score is not None and speech_score >= 0.6
+    if audio is not None and event == "speech" and not confirmed_speech and not re.search(r"\w", patient_text or ""):
         # STT heard no words (cough, fan, door): don't answer, don't log — just keep listening.
+        # (If the browser's VAD was sure it was speech, fall through so Anvaya re-asks instead.)
         p = db.get(Patient, c.patient_id)
         return TurnOut(call_id=c.id, line="", line_en="", step=((c.state or {}).get("cur") or {}).get("step", ""), listen=True,
                        ended=False, language=p.language, stt_provider=provider)

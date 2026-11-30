@@ -36,7 +36,12 @@ def test_ack_alert(client, db):
     assert r["acknowledged_at"] is not None
 
 
-def test_call_flow_over_api(client, db):
+def test_call_flow_over_api(client, db, monkeypatch):
+    # pin the clock to mid-morning: near a real slot time the scheduler would also ring the slot call
+    from datetime import datetime
+    from app import clock
+    fixed = datetime.combine(clock.now().date(), datetime.min.time()).replace(hour=10, tzinfo=clock.now().tzinfo)
+    monkeypatch.setattr(clock, "now", lambda: fixed)
     seed(db)
     kamla = db.query(Patient).filter_by(name="Kamla Sharma").one()
     r = client.post(f"/patients/{kamla.id}/ring", params={"slot": "morning"}).json()
@@ -137,3 +142,17 @@ def test_audio_with_no_words_is_ignored(client, db, monkeypatch):
     monkeypatch.setattr(sarvam, "transcribe", lambda *a, **k: "haan bolo")
     t = client.post(f"/calls/{cid}/turn", files={"audio": ("a.wav", _wav(), "audio/wav")}).json()
     assert t["step"] == "dose"
+
+
+def test_confirmed_speech_with_no_words_reasks(client, db, monkeypatch):
+    """If the browser VAD was sure it was speech but STT returned nothing, re-ask (don't go silent)."""
+    monkeypatch.setattr(sarvam, "available", lambda: True)
+    monkeypatch.setattr(sarvam, "tts", lambda *a, **k: _wav())
+    monkeypatch.setattr(sarvam, "transcribe", lambda *a, **k: "")
+    cid = _start(client, db)
+    t = client.post(f"/calls/{cid}/turn", files={"audio": ("a.wav", _wav(), "audio/wav")},
+                    data={"speech_score": "0.9"}).json()
+    assert t["line"].startswith("Sirf haan ya na boliye")
+    t = client.post(f"/calls/{cid}/turn", files={"audio": ("a.wav", _wav(), "audio/wav")},
+                    data={"speech_score": "0.2"}).json()
+    assert t["line"] == ""

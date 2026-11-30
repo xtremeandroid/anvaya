@@ -4,8 +4,11 @@ import { join } from "path";
 
 /** Replace the microphone with a WebAudio stream the test can "speak" recorded WAVs into. */
 export async function installFakeMic(page: Page) {
+  // surface the speech detector's decisions in the test output
+  page.on("console", (m) => { if (m.text().startsWith("[vad]")) console.log(`    ${m.text()}`); });
   await page.addInitScript(() => {
     const w = window as any;
+    w.__anvayaDebug = true;
     let ctx: AudioContext | null = null;
     let dest: MediaStreamAudioDestinationNode | null = null;
     const ensure = () => {

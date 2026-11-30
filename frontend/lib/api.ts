@@ -67,8 +67,9 @@ export const addMedicine = (pid: number, body: Partial<Medicine>) => post<Medici
 export const patchMedicine = (id: number, body: Partial<Medicine>) => patch<Medicine>(`/medicines/${id}`, body);
 export const deleteMedicine = (id: number) => j(`/medicines/${id}`, { method: "DELETE" });
 
-export async function sendTurn(callId: number, p: { audio?: Blob; text?: string; sttProvider?: string; event?: string }) {
+export async function sendTurn(callId: number, p: { audio?: Blob; text?: string; sttProvider?: string; event?: string; speechScore?: number }) {
   const fd = new FormData();
+  if (p.speechScore !== undefined && p.speechScore >= 0) fd.append("speech_score", String(p.speechScore));
   if (p.audio) fd.append("audio", p.audio, "turn.wav");
   if (p.text !== undefined) fd.append("text", p.text);
   if (p.sttProvider) fd.append("stt_provider", p.sttProvider);
