@@ -189,3 +189,11 @@ def test_warmup_includes_new_stock_and_check_lines(db, kamla):
     assert "Amlodipine, chhoti peeli goli. Kitni goliyan bachi hain?" in warm
     assert "Metformin, safed gol goli — li ya nahi?" in warm
 
+
+
+def test_warmup_covers_the_goodbye_line(db, kamla):
+    """The goodbye is fixed text: it must be pre-recorded, or the last turn waits ~2 s on TTS."""
+    from app.services.warmup import lines_for
+    call = new_call(db, kamla, slot="evening")
+    turns = run(db, call, ["haan bolo", "haan le li", "theek", "theek"])
+    assert turns[-1].ended and turns[-1].line in set(lines_for(kamla))

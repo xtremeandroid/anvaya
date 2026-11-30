@@ -207,3 +207,11 @@ def time_words(lang: str, slot: str, hhmm: str) -> tuple[str, str]:
     return en, en
 
 
+
+
+def close_time_words(lang: str, slot: str, hhmm: str) -> tuple[str, str]:
+    """Time words for the goodbye line. Shared by the engine and TTS warm-up so the cached audio matches."""
+    words, en = time_words(lang, slot, hhmm)
+    if lang != "en":  # starts a sentence in hi/mr ("Shaam 8 baje phir baat karenge")
+        words = words[:1].upper() + words[1:]
+    return words, en

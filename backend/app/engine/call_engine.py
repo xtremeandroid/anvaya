@@ -322,9 +322,7 @@ class CallEngine:
     def _close(self) -> TurnOut:
         nxt = "evening" if self.call.slot == "morning" else "morning"
         hhmm = (self.patient.call_times or {}).get(nxt, "08:00" if nxt == "morning" else "20:00")
-        words, words_en = T.time_words(self.lang, nxt, hhmm)
-        if self.lang != "en":  # starts a sentence in hi/mr ("Shaam 8 baje phir baat karenge")
-            words = words[:1].upper() + words[1:]
+        words, words_en = T.close_time_words(self.lang, nxt, hhmm)
         return self._end("close_next", outcome="completed", next_time=words, next_time_en=words_en)
 
     def _ask(self) -> TurnOut:
