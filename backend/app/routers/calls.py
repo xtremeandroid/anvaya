@@ -8,7 +8,7 @@ from app.engine.call_engine import CallEngine
 from app.models import Call, Patient
 from app.schemas import TurnOut
 from app.providers import speech
-from app.services import retries
+from app.services import retries, scheduler
 
 router = APIRouter()
 
@@ -63,12 +63,15 @@ def ring(pid: int, slot: str | None = None, db: Session = Depends(get_db)):
 
 @router.get("/patients/{pid}/incoming")
 def incoming(pid: int, db: Session = Depends(get_db)):
-    c = db.query(Call).filter_by(patient_id=pid, status="ringing").order_by(Call.id.desc()).first()
+    p = db.get(Patient, pid)
+    if not p:
+        raise HTTPException(404, "patient not found")
+    c = scheduler.ensure_due_calls(db, p)
     if not c:
         c = (db.query(Call).filter(Call.patient_id == pid, Call.status == "scheduled", Call.scheduled_at <= clock.now())
              .order_by(Call.scheduled_at).first())
         if c:
-            c.status = "ringing"
+            c.status, c.scheduled_at = "ringing", clock.now()  # ring timeout counts from now
             db.commit()
     return call_dict(c) if c else None
 

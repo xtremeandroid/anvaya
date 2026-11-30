@@ -41,6 +41,7 @@ export default function ReportPage({ params }: { params: { id: string } }) {
             <div className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-accent">Anvaya · Pre-visit report</div>
             <h1 className="mt-1 text-[22px] font-semibold tracking-tight">{r.patient.name}, <span className="tabular-nums">{r.patient.age}</span></h1>
             <div className="mt-0.5 text-zinc-600">{r.patient.conditions.join(" · ")} — {r.patient.city} — speaks {LANG_NAME[r.patient.language]}</div>
+            {r.patient.notes && <div className="mt-1 text-[11.5px] text-zinc-500">Last instructions: {r.patient.notes}</div>}
           </div>
           <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-right text-[12px]">
             <dt className="text-zinc-500">Period</dt><dd className="tabular-nums">{fmt(r.period.from)} – {fmt(r.period.to)} (30 days)</dd>

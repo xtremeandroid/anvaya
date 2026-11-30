@@ -16,6 +16,8 @@ export type Patient = {
   conditions: string[]; call_times: Record<string, string>; limits: Record<string, number>;
   caregivers: { id: number; name: string; relation: string; city: string }[];
   medicines: Medicine[]; forecast: Forecast[]; today: TodayItem[]; unacked_alerts: number;
+  notes: string | null;
+  next_call: { slot: string; at: string; kind: "scheduled" | "retry"; attempt: number } | null;
 };
 export type Alert = {
   id: number; patient_id: number; patient_name: string | null; call_id: number | null; priority: "red" | "high" | "normal";
@@ -46,7 +48,7 @@ const patch = <T,>(path: string, body: unknown) =>
 
 export const getPatients = () => j<Patient[]>("/patients");
 export const getPatient = (id: number) => j<Patient>(`/patients/${id}`);
-export const patchPatient = (id: number, body: Partial<Pick<Patient, "call_times" | "limits" | "language">>) => patch<Patient>(`/patients/${id}`, body);
+export const patchPatient = (id: number, body: Partial<Pick<Patient, "call_times" | "limits" | "language" | "conditions" | "notes">>) => patch<Patient>(`/patients/${id}`, body);
 export const getProviders = () => j<Providers>("/health/providers");
 export const startCall = (patientId: number, direction: "outbound" | "inbound") =>
   post<{ call_id: number; turn: Turn }>("/calls", { patient_id: patientId, direction });
@@ -75,7 +77,7 @@ export async function sendTurn(callId: number, p: { audio?: Blob; text?: string;
 }
 
 export type Report = {
-  patient: { id: number; name: string; age: number; city: string; language: string; conditions: string[]; caregivers: string[] };
+  patient: { id: number; name: string; age: number; city: string; language: string; conditions: string[]; notes: string | null; caregivers: string[] };
   period: { from: string; to: string };
   adherence: { medicine_id: number; brand: string; dose: string; purpose: string; scheduled: number; taken: number; partial: number; missed: number; unclear: number; pct: number }[];
   overall_pct: number;

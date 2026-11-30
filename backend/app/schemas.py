@@ -70,6 +70,8 @@ class MedicinePatch(BaseModel):
 
 
 class PatientPatch(BaseModel):
+    conditions: list[str] | None = None
+    notes: str | None = None
     call_times: dict[str, str] | None = None
     limits: dict[str, float] | None = None
     language: Literal["hi", "ta", "mr", "en"] | None = None

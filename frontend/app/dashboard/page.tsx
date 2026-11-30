@@ -11,9 +11,20 @@ import {
   type Alert, type CallRow, type Patient, type TimelineDay,
 } from "@/lib/api";
 
+const WHEN: Record<string, string> = { morning: "Morning", evening: "Evening" };
+
+function nextCallLabel(n: Patient["next_call"]) {
+  if (!n) return "—";
+  const at = new Date(n.at);
+  const today = new Date();
+  const day = at.toDateString() === today.toDateString() ? "Today" : "Tomorrow";
+  const t = at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return `${day} ${t}${n.kind === "retry" ? ` (retry #${n.attempt})` : ` · ${n.slot}`}`;
+}
+
 const OUTCOME: Record<string, string> = {
   completed: "completed", red_flag: "red flag", later: "asked to call later", no_response: "no response",
-  no_answer: "not answered", hung_up: "hung up", concern_recorded: "patient called in",
+  no_answer: "not answered", hung_up: "hung up", concern_recorded: "patient called in", ringing: "ringing now…",
 };
 const OUTCOME_DOT: Record<string, string> = {
   completed: "bg-emerald-500", red_flag: "bg-red-500", concern_recorded: "bg-amber-500",
@@ -60,6 +71,39 @@ function PatientCard({ p, tick, onEdit }: { p: Patient; tick: number; onEdit: ()
           <Link href={`/call/${p.id}`} className="btn">Their phone</Link>
           <button onClick={onEdit} className="btn">Schedule & medicines</button>
           <Link href={`/report/${p.id}`} className="btn">Doctor report</Link>
+        </div>
+      </div>
+
+      <div className="grid gap-x-8 gap-y-3 border-b border-zinc-100 px-5 py-4 lg:grid-cols-[1fr_auto]">
+        <div>
+          <SectionTitle>Treatment</SectionTitle>
+          <ul className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+            {p.medicines.map((m) => (
+              <li key={m.id} className="flex items-start gap-2 text-sm">
+                <Icon name="pill" size={14} className="mt-0.5 shrink-0 text-zinc-300" />
+                <div className="min-w-0">
+                  <span className="font-medium text-zinc-900">{m.brand}</span>{" "}
+                  <span className="text-zinc-500">{m.dose}</span>
+                  <span className="text-zinc-400"> · for {m.purpose}</span>
+                  <div className="text-xs text-zinc-500">
+                    {m.times.map((t) => WHEN[t] || t).join(" + ")} · {m.look_en}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {p.notes && (
+            <p className="mt-3 rounded-md bg-zinc-50 px-3 py-2 text-[13px] text-zinc-600">
+              <span className="font-medium text-zinc-800">Doctor&apos;s instructions:</span> {p.notes}
+            </p>
+          )}
+        </div>
+        <div className="text-sm lg:min-w-[200px] lg:text-right">
+          <SectionTitle>Next call</SectionTitle>
+          <div className="font-medium tabular-nums text-zinc-900">{nextCallLabel(p.next_call)}</div>
+          <div className="mt-0.5 text-xs text-zinc-500">
+            Daily at <span className="tabular-nums">{p.call_times.morning}</span> and <span className="tabular-nums">{p.call_times.evening}</span>
+          </div>
         </div>
       </div>
 
@@ -125,7 +169,7 @@ function PatientCard({ p, tick, onEdit }: { p: Patient; tick: number; onEdit: ()
                   <span className="text-zinc-800">{c.direction === "inbound" ? "Patient called" : <span className="capitalize">{c.slot} call</span>}</span>
                   <span className="inline-flex items-center gap-1.5">
                     <span className={`h-1.5 w-1.5 rounded-full ${OUTCOME_DOT[c.outcome || ""] || "bg-zinc-300"}`} />
-                    <span className={c.outcome === "red_flag" ? "text-red-700" : ""}>{OUTCOME[c.outcome || ""] || c.outcome || c.status}</span>
+                    <span className={c.outcome === "red_flag" ? "text-red-700" : ""}>{OUTCOME[c.outcome || c.status] || c.outcome || c.status}</span>
                   </span>
                   {c.started_at && <span className="ml-auto text-xs tabular-nums text-zinc-400">{ago(c.started_at)}</span>}
                 </li>

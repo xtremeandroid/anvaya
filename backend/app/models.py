@@ -16,6 +16,7 @@ class Patient(Base):
     city: Mapped[str] = mapped_column(String(80), default="")
     age: Mapped[int] = mapped_column(Integer, default=65)
     conditions: Mapped[list] = mapped_column(JSON, default=list)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)  # doctor's instructions after a visit
     call_times: Mapped[dict] = mapped_column(JSON, default=lambda: {"morning": "08:00", "evening": "20:00"})
     limits: Mapped[dict] = mapped_column(
         JSON, default=lambda: {"sugar_max": 250, "sugar_min": 70, "bp_sys_max": 160, "bp_sys_min": 90}

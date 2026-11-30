@@ -22,6 +22,7 @@ def seed(db) -> None:
         age=68, conditions=["Type 2 diabetes", "Hypertension", "Hypothyroidism"],
         call_times={"morning": "08:00", "evening": "20:00"},
         limits={"sugar_max": 250, "sugar_min": 70, "bp_sys_max": 160, "bp_sys_min": 90},
+        notes="Dr. Mehta (12 Nov): continue all three. Amlodipine after breakfast. Recheck BP and fasting sugar on next visit.",
     )
     kamla.caregivers = [Caregiver(name="Rohan Sharma", relation="son", phone="+91 98220 00011", city="Pune")]
     kamla.medicines = [
@@ -45,6 +46,7 @@ def seed(db) -> None:
         age=72, conditions=["Type 2 diabetes", "Hypertension", "High cholesterol"],
         call_times={"morning": "08:30", "evening": "20:00"},
         limits={"sugar_max": 250, "sugar_min": 70, "bp_sys_max": 160, "bp_sys_min": 90},
+        notes="Dr. Subramanian (5 Nov): Atorvastatin at night. Walk 20 minutes daily. Report any breathlessness immediately.",
     )
     lakshmi.caregivers = [Caregiver(name="Priya Iyer", relation="daughter", phone="+91 99000 00022", city="Bengaluru")]
     lakshmi.medicines = [

@@ -58,7 +58,7 @@ def build(db, patient_id: int, days: int = 30) -> dict:
     calls = db.query(Call).filter(Call.patient_id == p.id, Call.direction == "outbound", Call.scheduled_at >= start_dt,
                                   Call.status != "scheduled").all()
     return {
-        "patient": {"id": p.id, "name": p.name, "age": p.age, "city": p.city, "language": p.language, "conditions": p.conditions,
+        "patient": {"id": p.id, "name": p.name, "age": p.age, "city": p.city, "language": p.language, "conditions": p.conditions, "notes": p.notes,
                     "caregivers": [f"{c.name} ({c.relation})" for c in p.caregivers]},
         "period": {"from": start.isoformat(), "to": today.isoformat()},
         "adherence": adherence,

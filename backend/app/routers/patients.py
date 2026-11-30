@@ -8,6 +8,7 @@ from app.db import get_db
 from app.models import Alert, Call, DoseEvent, Medicine, Patient, Symptom
 from app.schemas import MedicineIn, MedicinePatch, PatientPatch
 from app.services import stock
+from app.services import scheduler
 from app.services.today import today_status
 
 router = APIRouter()
@@ -23,7 +24,8 @@ def patient_dict(db: Session, p: Patient) -> dict:
     meds = [m for m in p.medicines if m.active]
     return {
         "id": p.id, "name": p.name, "honorific": p.honorific, "language": p.language, "city": p.city,
-        "age": p.age, "phone": p.phone, "conditions": p.conditions, "call_times": p.call_times, "limits": p.limits,
+        "age": p.age, "phone": p.phone, "conditions": p.conditions, "notes": p.notes,
+        "next_call": scheduler.next_call(db, p), "call_times": p.call_times, "limits": p.limits,
         "caregivers": [{"id": c.id, "name": c.name, "relation": c.relation, "city": c.city} for c in p.caregivers],
         "medicines": [med_dict(m) for m in meds],
         "forecast": [stock.forecast(m) for m in meds],
@@ -41,6 +43,8 @@ def get_patient(db: Session, pid: int) -> Patient:
 
 @router.get("/patients")
 def list_patients(db: Session = Depends(get_db)):
+    for p in db.query(Patient):
+        scheduler.ensure_due_calls(db, p)
     return [patient_dict(db, p) for p in db.query(Patient).order_by(Patient.id)]
 
 

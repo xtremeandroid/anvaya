@@ -14,6 +14,8 @@ export default function MedicineEditor({ patient, onClose }: { patient: Patient;
   const [meds, setMeds] = useState<Partial<Medicine>[]>(patient.medicines.map((m) => ({ ...m })));
   const [times, setTimes] = useState(patient.call_times);
   const [limits, setLimits] = useState(patient.limits);
+  const [conditions, setConditions] = useState(patient.conditions.join(", "));
+  const [notes, setNotes] = useState(patient.notes || "");
   const [saving, setSaving] = useState(false);
   const [removed, setRemoved] = useState<number[]>([]);
 
@@ -22,7 +24,8 @@ export default function MedicineEditor({ patient, onClose }: { patient: Patient;
   const save = async () => {
     setSaving(true);
     try {
-      await patchPatient(patient.id, { call_times: times, limits });
+      await patchPatient(patient.id, { call_times: times, limits, notes,
+        conditions: conditions.split(",").map((c) => c.trim()).filter(Boolean) });
       for (const id of removed) await deleteMedicine(id);
       for (const m of meds) {
         const body = { ...m, aliases: typeof m.aliases === "string" ? (m.aliases as string).split(",").map((s) => s.trim()).filter(Boolean) : m.aliases };
@@ -48,6 +51,16 @@ export default function MedicineEditor({ patient, onClose }: { patient: Patient;
         </div>
 
         <div className="space-y-6 px-6 py-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="text-[13px] text-zinc-600">Conditions <span className="text-zinc-400">(comma separated)</span>
+              <input className={`${input} mt-1`} value={conditions} onChange={(e) => setConditions(e.target.value)}
+                placeholder="Type 2 diabetes, Hypertension" />
+            </label>
+            <label className="text-[13px] text-zinc-600">Doctor&apos;s instructions <span className="text-zinc-400">(after each visit)</span>
+              <textarea rows={2} className={`${input} mt-1 resize-y`} value={notes} onChange={(e) => setNotes(e.target.value)}
+                placeholder="e.g. Dr. Mehta, 12 Nov: Amlodipine after breakfast" />
+            </label>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <fieldset className="rounded-lg border border-zinc-200 p-4">
               <legend className="label px-1">Call times</legend>
