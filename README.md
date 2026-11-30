@@ -1,0 +1,100 @@
+# Anvaya — a voice-first companion for patients on long-term treatment
+
+Anvaya **calls elderly patients in their own language** (Hindi, Tamil, Marathi, English), checks each medicine
+**by name and appearance** ("Metformin, safed gol goli, le li?"), records why doses were missed, symptoms,
+sleep and appetite, and pill stock, and **alerts their family the same day**. Before an appointment it produces a
+one-page **doctor report**. Patients only speak: no app, no typing. In this prototype the phone call is simulated
+in the browser.
+
+> Built for the Scaler × Wispr Flow hackathon — *Build for the way India talks.*
+> **Wispr Flow** is the primary speech-to-text engine.
+
+## Run it
+
+```bash
+cp .env.example .env        # optional: add keys (see below)
+docker compose up --build
+```
+
+Open **http://localhost:3000** in **Chrome** and allow microphone access. (Headphones stop Anvaya from hearing herself.)
+
+| Service | URL | What |
+|---|---|---|
+| web | http://localhost:3000 | Next.js: patient phone, family dashboard, doctor report |
+| api | http://localhost:8000 (docs at `/docs`) | FastAPI: call engine, speech, NLU, data |
+| db  | localhost:5432 | Postgres 16 (seeded automatically on first start) |
+
+Reset the demo data: `docker compose down -v && docker compose up --build`.
+
+## Environment variables
+
+All are **optional**. With no keys, Anvaya still runs end to end: the browser listens (Chrome Web Speech) and speaks,
+and a deterministic keyword engine understands answers.
+
+| Variable | Used for | Get it |
+|---|---|---|
+| `WISPR_API_KEY` | **Wispr Flow speech-to-text** — primary listening engine. Receives each patient's medicine names as `dictionary_context` and the conversation so far, so "metphormin" / "sugar wali" are heard correctly. | https://platform.wisprflow.ai |
+| `GEMINI_API_KEY` | Understanding answers as strict JSON, Anvaya's voice (Gemini TTS), translation of patient quotes for the doctor, and fallback speech-to-text | https://aistudio.google.com → Get API key |
+| `GEMINI_MODEL` | override (default `gemini-2.5-flash`) | |
+| `GEMINI_TTS_MODEL` | override (default `gemini-2.5-flash-preview-tts`) | |
+
+Check what is active: `curl localhost:8000/health/providers`. The call screen also shows badges ("Listening: Wispr Flow · Voice: Gemini").
+
+**Fallback chain** (the spec's "STT or LLM failure" rule):
+- Listening: Wispr Flow → Gemini audio → browser speech recognition
+- Understanding: Gemini strict JSON → keyword classifier (Hindi/Tamil/Marathi/English, numbers in words)
+- Voice: Gemini TTS (cached per line) → browser speech synthesis
+- Red-flag detection **always** runs on keywords too, so it never depends on an LLM.
+
+## How it works
+
+```
+Browser (Next.js)                         FastAPI                               Postgres
+ phone screen: mic + VAD + barge-in ──▶ /calls/{id}/turn  (16 kHz WAV)
+   plays Anvaya's voice ◀────────────    STT: Wispr → Gemini → (browser)
+ family dashboard / doctor report ──▶   NLU: Gemini JSON → keywords
+                                         CallEngine (deterministic script) ──▶ dose_events, symptoms,
+                                         TTS: Gemini → (browser)                alerts, calls, medicines
+```
+
+**The engine decides every question; the LLM only reads answers.** Each answer becomes
+`{intent, medicine_id, status, reason, symptoms[], value, confidence}`. Every line Anvaya speaks is a fixed
+template in the patient's language, so it can never diagnose, change a dose or tell a patient a symptom is fine.
+
+Call script: greeting → each medicine due now (name + look) → reason if missed (→ "since when?" for side effects)
+→ sleep → appetite (one follow-up only if not fine) → stock count when under 5 days left (number read back) → summary read-back → "next call at 8 pm".
+
+Safety and failure handling built in:
+- **Red flags** (chest pain, breathlessness, fainting, confusion, blood in cough, or a spoken sugar/BP reading outside caregiver limits): fixed safety line, "call 108", instant URGENT alert, call ends.
+- **Low confidence (< 0.6)**: asks once more, more simply ("Sirf haan ya na boliye"); still unclear → saved as *unclear* and the family is told. Never guesses.
+- **Corrections** ("nahi nahi, metformin nahi li") overwrite the earlier answer and read it back.
+- **Barge-in**: Anvaya stops talking when the patient speaks. **8 s silence** → "Aap sun rahe hain?"; twice → polite goodbye and retry.
+- **Noise**: browser noise suppression; a noisy room → "Thoda phone ke paas aaiye".
+- **"Baad mein"** → retry in 30 min. **"Abhi leta hoon"** → re-ask in 20 min. **Unanswered** → retry at +15 and +30 min; 3 misses → family alert.
+- Stock is decremented per dose taken; low stock alerts the family days ahead.
+
+## Demo script (≈3 minutes)
+
+1. Open **Family dashboard** — Kamla Sharma (Hindi, Indore; son Rohan in Pune) and Lakshmi Iyer (Tamil, Madurai). Note the low-stock Amlodipine and last week's side-effect misses.
+2. Click **📞 Ring now** for Kamla, open **Their phone**, press **Accept**.
+3. Speak: "Haan bolo" → "Haan le li" (Metformin) → "Nahi li" (Amlodipine) → "Chakkar aata hai isse" → "Do din se" → "Haan le li" (Thyroxine) → "Theek" → "Theek" → "Das" → "Haan" → "Haan".
+4. Back on the dashboard: today's statuses, the side-effect reason, updated stock forecast.
+5. On Lakshmi's phone press **Call Anvaya** and say (Tamil) "மூச்சு வாங்குது" → URGENT alert appears on the dashboard within 5 s.
+6. Open **Doctor report** → print.
+
+## Development
+
+```bash
+cd backend && uv venv -p 3.12 .venv && uv pip install -p .venv -r requirements.txt
+.venv/bin/pytest -q                                   # 66 tests
+.venv/bin/uvicorn app.main:app --reload               # uses SQLite locally unless DATABASE_URL is set
+cd ../frontend && npm install && npm run dev
+```
+
+## Known limitations (prototype)
+
+- Calls are simulated in the browser; production would dial real numbers through a telephony provider (e.g. Exotel).
+- No login: the dashboard is a single demo family.
+- Turn-based audio (~2–3 s per turn), not streaming.
+- Marathi and English work but are less tested than Hindi and Tamil.
+- Self-reported adherence: mitigated by per-medicine questions and pill-count checks, but should be validated against clinic readings in a pilot.
