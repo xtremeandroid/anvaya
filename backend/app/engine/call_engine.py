@@ -123,7 +123,7 @@ class CallEngine:
         if status is None:
             return self._low_confidence(text)
         self._save_dose(m, status)
-        if status in ("missed", "partial") and r.reason:
+        if status in ("missed", "partial") and r.reason and r.reason != "other":
             # "Nahi li, khatam ho gayi thi": the reason is already said — don't ask "Kyun reh gayi?"
             self.state["cur"] = {"step": "reason", "med": m.id}
             return self._on_reason(text, r)

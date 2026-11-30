@@ -201,3 +201,11 @@ def test_unrelated_answer_to_appetite_question_is_asked_again(db, kamla, monkeyp
     monkeypatch.setattr(nlu, "classify", lambda text, ctx: NLUResult(intent="off_topic", confidence=0.9))
     t = e.handle("vo sab chhodo, mujhse shaadi karoge?")
     assert not t.ended and "bhookh" in t.line.lower()
+
+
+def test_vague_other_reason_from_llm_still_asks_why(db, kamla, monkeypatch):
+    c, e, _ = start(db, kamla, slot="morning")
+    e.handle("haan bolo"); e.handle("haan le li")
+    monkeypatch.setattr(nlu, "classify", lambda text, ctx: NLUResult(
+        intent="not_taken", status="missed", reason="other", medicine_id=ctx.current_medicine_id, confidence=0.9))
+    assert "Kyun reh gayi" in e.handle("nahi li").line
