@@ -5,18 +5,15 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.db import SessionLocal, init_db
-from app.routers import health
+from app.routers import alerts, health, patients
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    try:
-        from app.seed import seed
-        with SessionLocal() as db:
-            seed(db)
-    except ImportError:
-        pass
+    from app.seed import seed
+    with SessionLocal() as db:
+        seed(db)
     yield
 
 
@@ -26,3 +23,5 @@ app.add_middleware(
     allow_methods=["*"], allow_headers=["*"],
 )
 app.include_router(health.router)
+app.include_router(patients.router)
+app.include_router(alerts.router)

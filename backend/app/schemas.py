@@ -1,0 +1,90 @@
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+# ---------- NLU ----------
+Intent = Literal["yes", "no", "later", "taken", "not_taken", "partial", "pending", "reason", "wellbeing",
+                 "number", "correction", "concern", "off_topic", "unclear"]
+Status = Literal["taken", "missed", "partial", "pending", "unclear"]
+Reason = Literal["forgot", "side_effect", "ran_out", "felt_fine", "other"]
+Expect = Literal["yes_no", "dose", "reason", "since", "wellbeing", "number", "confirm", "concern"]
+
+
+class NLUResult(BaseModel):
+    intent: Intent
+    medicine_id: int | None = None
+    status: Status | None = None
+    reason: Reason | None = None
+    symptoms: list[str] = Field(default_factory=list)
+    value: float | None = None
+    confidence: float = 0.0
+    wellbeing_ok: bool | None = None
+    translation_en: str | None = None
+
+
+class MedInfo(BaseModel):
+    id: int
+    brand: str
+    generic: str = ""
+    purpose: str = ""
+    look: str = ""
+    aliases: list[str] = Field(default_factory=list)
+
+
+class NLUContext(BaseModel):
+    language: str
+    expect: Expect
+    medicines: list[MedInfo] = Field(default_factory=list)
+    current_medicine_id: int | None = None
+    question: str = ""
+
+
+# ---------- API ----------
+class MedicineIn(BaseModel):
+    brand: str
+    generic: str = ""
+    purpose: str = ""
+    look_hi: str = ""
+    look_ta: str = ""
+    look_mr: str = ""
+    look_en: str = ""
+    dose: str = ""
+    times: list[Literal["morning", "evening"]] = ["morning"]
+    stock: int = 0
+    aliases: list[str] = Field(default_factory=list)
+
+
+class MedicinePatch(BaseModel):
+    brand: str | None = None
+    generic: str | None = None
+    purpose: str | None = None
+    look_hi: str | None = None
+    look_ta: str | None = None
+    look_mr: str | None = None
+    look_en: str | None = None
+    dose: str | None = None
+    times: list[Literal["morning", "evening"]] | None = None
+    stock: int | None = None
+    aliases: list[str] | None = None
+    active: bool | None = None
+
+
+class PatientPatch(BaseModel):
+    call_times: dict[str, str] | None = None
+    limits: dict[str, float] | None = None
+    language: Literal["hi", "ta", "mr", "en"] | None = None
+
+
+class TurnOut(BaseModel):
+    call_id: int
+    line: str
+    line_en: str
+    step: str
+    listen: bool
+    ended: bool
+    language: str = "hi"
+    audio_b64: str | None = None
+    tts_provider: str | None = None
+    patient_text: str | None = None
+    stt_provider: str | None = None
+    outcome: str | None = None
