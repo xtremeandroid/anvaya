@@ -12,6 +12,7 @@ import copy
 from sqlalchemy.orm.attributes import flag_modified
 
 from app import clock
+from app.engine.ack import safe_ack
 from app.engine import keywords as kw
 from app.engine import nlu
 from app.engine import templates as T
@@ -123,6 +124,7 @@ class CallEngine:
                         f"{m.brand} missed — reports {sym.replace('_', ' ')}: \"{r.translation_en or text}\"")
         elif reason == "ran_out":
             self._alert("high", "ran_out", f"{m.brand} has run out — dose missed. Please arrange a refill.")
+        self._ack(r, fallback=None)
         return self._next()
 
     def _on_since(self, text, r: NLUResult):
@@ -143,12 +145,13 @@ class CallEngine:
             name = next((s for s in r.symptoms if s not in RED_FLAG_NAMES), None) or default_name
             self._symptom(name, "wellbeing", text, r.translation_en)
             self.state["queue"].insert(0, {"step": "wellbeing_followup", "med": None})
+            self._ack(r, fallback=None)
         return self._next()
 
     def _on_wellbeing_followup(self, text, r: NLUResult):
         if r.intent != "no":
             self._symptom(r.symptoms[0] if r.symptoms else "wellbeing_note", "wellbeing", text, r.translation_en)
-        self._say("noted")
+        self._ack(r)
         return self._next()
 
     def _on_stock(self, text, r: NLUResult):
@@ -218,6 +221,8 @@ class CallEngine:
         self._symptom(name, "concern", text, r.translation_en)
         self._alert("normal", "concern", f"Patient called Anvaya: \"{r.translation_en or text}\"")
         self.state["cur"] = {"step": "anything_else", "med": None}
+        if self._ack(r, fallback=None):
+            return self._emit("anything_else_q")   # her own acknowledgement replaces "Likh liya."
         return self._ask()
 
     # ------------------------------------------------------------------ cross-cutting
@@ -344,6 +349,16 @@ class CallEngine:
                "wellbeing_appetite": "ask_appetite", "wellbeing_followup": "wellbeing_followup",
                "which_wrong": "ask_which_wrong", "anything_else": "anything_else"}[step]
         return self._emit(key)
+
+    def _ack(self, r: NLUResult, fallback: str | None = "noted") -> bool:
+        """Say the LLM's reflective acknowledgement if it passes the safety guard, else a fixed line."""
+        text = safe_ack(r.ack, self.lang, [m.brand for m in self.patient.medicines])
+        if text:
+            self._prefix.append((text, r.ack_en or r.translation_en or text))
+            return True
+        if fallback:
+            self._say(fallback)
+        return False
 
     def _say(self, key: str, **kw_):
         self._prefix.append(T.line(self.lang, key, **self._common(), **kw_))

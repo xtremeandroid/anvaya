@@ -82,14 +82,14 @@ def test_pata_nahi_is_not_missed():
     assert dose_status("yaad nahi") is None
 
 
-def test_symptom_answers_skip_gemini_when_keywords_are_sure(monkeypatch):
-    """Reason/since/wellbeing/concern answers no longer wait on Gemini; translation is filled in later."""
+def test_since_answers_skip_llm_but_problems_use_it_for_the_acknowledgement(monkeypatch):
+    """'Kab se?' needs no reply; symptoms/problems go to the LLM, which also writes Anvaya's acknowledgement."""
     calls = _spy(monkeypatch)
-    r = nlu.classify("chakkar aata hai isse", CTX.model_copy(update={"expect": "reason"}))
-    assert r.reason == "side_effect" and "dizziness" in r.symptoms
     nlu.classify("do din se", CTX.model_copy(update={"expect": "since"}))
-    nlu.classify("neend nahi aayi", CTX.model_copy(update={"expect": "wellbeing"}))
     assert calls == []
+    nlu.classify("chakkar aata hai isse", CTX.model_copy(update={"expect": "reason"}))
+    nlu.classify("neend nahi aayi", CTX.model_copy(update={"expect": "wellbeing"}))
+    assert len(calls) == 2
 
 
 def test_vague_reason_still_uses_gemini(monkeypatch):

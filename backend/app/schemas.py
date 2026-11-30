@@ -20,6 +20,8 @@ class NLUResult(BaseModel):
     confidence: float = 0.0
     wellbeing_ok: bool | None = None
     translation_en: str | None = None
+    ack: str | None = None      # one short sentence reflecting what they said (free-text steps only)
+    ack_en: str | None = None
 
 
 class MedInfo(BaseModel):

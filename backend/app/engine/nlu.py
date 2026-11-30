@@ -43,8 +43,28 @@ Rules:
 - symptoms: English snake_case. Always include chest_pain, breathlessness, fainting, confusion, blood_in_cough if mentioned.
 - value: any number spoken (tablet count, sugar or BP reading), as a number.
 - translation_en: faithful English translation of what the patient said.
-Patient said: "{text}"
+{_ack_rule(ctx)}Patient said: "{text}"
 """
+
+
+ACK_EXPECT = {"reason", "wellbeing", "concern"}
+ACK_SCRIPT = {"hi": "Roman-script Hindi (Hinglish), e.g. 'Achha, aaj bhookh kam lagi.'",
+              "mr": "Roman-script Marathi, e.g. 'Achha, aaj bhook kami laagli.'",
+              "ta": "Tamil script, e.g. 'சரி, இன்னைக்கு பசி கம்மியா இருக்கு.'",
+              "en": "simple English, e.g. 'I see, you had less appetite today.'"}
+
+
+def _ack_rule(ctx: NLUContext) -> str:
+    if ctx.expect not in ACK_EXPECT:
+        return ""
+    return (f"- ack: what Anvaya (a kind woman; use feminine verb forms) says back first, in {ACK_SCRIPT.get(ctx.language, ACK_SCRIPT['hi'])} "
+            "ONE short warm sentence, max 12 words: reflect what they said and add a little empathy "
+            "(e.g. 'Achha, aaj bhookh kam lagi, samajh sakti hoon.' or 'Yeh sunke bura laga.'). Speak to an elder "
+            "respectfully with 'aap' — never call them beta/beti, even if they call you that. "
+            "It must NOT ask a question, give any advice or reassurance, mention any medicine, dose, number, test, doctor "
+            "or disease. It may say she will tell their family. If they only said they are fine, ack is null. "
+            "ack_en: its English translation.\n")
+
 
 
 FAST_EXPECT = {"yes_no", "dose", "number", "confirm"}
@@ -62,6 +82,11 @@ def _fast_ok(text: str, ctx: NLUContext, r: NLUResult) -> bool:
     a concern or a long/ambiguous sentence still goes to the LLM (it also supplies the translation)."""
     words = len(kw.norm(text).split())
     if ctx.expect in LATER_EXPECT:
+        # A problem/symptom/concern goes to the LLM when one is configured: it also writes Anvaya's
+        # acknowledgement, so she answers what was said instead of a fixed "likh liya".
+        problem = ctx.expect in ACK_EXPECT and not (ctx.expect == "wellbeing" and r.wellbeing_ok is True)
+        if problem and llm.available():
+            return False
         return r.intent != "unclear" and r.confidence >= LATER_MIN_CONF and words <= LATER_MAX_WORDS
     if r.confidence < 0.85 or r.intent in ("unclear", "concern") or r.symptoms:
         return False
