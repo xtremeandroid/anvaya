@@ -1,0 +1,41 @@
+from app.engine import nlu
+from app.providers import gemini
+from app.schemas import MedInfo, NLUContext
+
+MEDS = [MedInfo(id=1, brand="Metformin", generic="metformin", purpose="sugar", look="safed gol goli")]
+CTX = NLUContext(language="hi", expect="dose", medicines=MEDS, current_medicine_id=1, question="Metformin le li?")
+
+
+def _on(monkeypatch, fn):
+    monkeypatch.setattr(gemini, "available", lambda: True)
+    monkeypatch.setattr(gemini, "generate_json", fn)
+
+
+def test_fallback_on_provider_error(monkeypatch):
+    def boom(*a, **k):
+        raise gemini.ProviderError("429")
+    _on(monkeypatch, boom)
+    r = nlu.classify("haan le li", CTX)
+    assert r.status == "taken" and r.confidence >= 0.6
+
+
+def test_fallback_on_schema_error(monkeypatch):
+    _on(monkeypatch, lambda *a, **k: {"intent": "banana"})
+    assert nlu.classify("haan le li", CTX).status == "taken"
+
+
+def test_red_flag_union(monkeypatch):
+    _on(monkeypatch, lambda *a, **k: {"intent": "concern", "symptoms": [], "confidence": 0.9})
+    assert "breathlessness" in nlu.classify("saans phool rahi hai", CTX).symptoms
+
+
+def test_unknown_medicine_id_dropped(monkeypatch):
+    _on(monkeypatch, lambda *a, **k: {"intent": "taken", "status": "taken", "medicine_id": 999, "confidence": 0.9})
+    assert nlu.classify("haan le li", CTX).medicine_id is None
+
+
+def test_uses_llm_when_valid(monkeypatch):
+    _on(monkeypatch, lambda *a, **k: {"intent": "reason", "reason": "side_effect", "symptoms": ["dizziness"],
+                                      "confidence": 0.92, "translation_en": "It makes me dizzy"})
+    r = nlu.classify("isse sir ghoomta hai", CTX.model_copy(update={"expect": "reason"}))
+    assert r.reason == "side_effect" and r.translation_en == "It makes me dizzy"
