@@ -127,7 +127,9 @@ def _understand(text: str, ctx: NLUContext) -> NLUResult | None:
                 break
             try:
                 kw_ = {"model": model} if model else {}
-                data = llm.module(name).generate_json(prompt, NLUResult, **kw_)
+                # Gemini's API rejects deadlines under 10 s
+                timeout = settings.nlu_timeout_s if name == "openai" else 10.0
+                data = llm.module(name).generate_json(prompt, NLUResult, timeout=timeout, **kw_)
                 if isinstance(data, dict) and data.get("confidence") is None:
                     data["confidence"] = 0.7
                 r = NLUResult.model_validate(data)

@@ -111,3 +111,19 @@ def test_ran_out_medicine_is_not_asked_for_a_pill_count(db, kamla):
     lines = [e.handle(a).line for a in ["haan bolo", "haan le li", "nahi li, khatam ho gayi thi", "haan le li", "theek", "theek"]]
     assert not any("Kitni goliyan" in l for l in lines)
     assert db.query(Medicine).filter_by(patient_id=kamla.id, brand="Amlodipine").one().stock == 0
+
+
+def test_detailed_bad_sleep_answer_is_not_asked_again(db, kamla, monkeypatch):
+    c, e, _ = start(db, kamla)
+    e.handle("haan bolo"); e.handle("haan le li")
+    monkeypatch.setattr(nlu, "classify", lambda text, ctx: NLUResult(
+        intent="wellbeing", wellbeing_ok=False, confidence=0.9, symptoms=["poor_sleep"]))
+    t = e.handle("Raat ko neend aaj bekaar aayi. Sirf chaar ghante ki neend.")
+    assert "Kya hua" not in t.line and "bhookh" in t.line.lower()
+
+
+def test_vague_bad_sleep_answer_gets_one_follow_up(db, kamla):
+    c, e, _ = start(db, kamla)
+    e.handle("haan bolo"); e.handle("haan le li")
+    t = e.handle("neend nahi aayi")
+    assert "Kya hua" in t.line

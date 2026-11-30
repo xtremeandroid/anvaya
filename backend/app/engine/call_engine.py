@@ -26,6 +26,7 @@ EXPECT = {"greeting": "yes_no", "dose": "dose", "reason": "reason", "since": "si
           "wellbeing_sleep": "wellbeing", "wellbeing_appetite": "wellbeing", "wellbeing_followup": "concern",
           "stock": "number", "stock_confirm": "confirm",
           "greeting_inbound": "concern", "anything_else": "concern"}
+VAGUE_WORDS = 4  # a bad sleep/appetite answer this short ("kharab thi") gets one follow-up question
 # Steps whose answer is free text about how they feel: a remark there is the answer, not a side note.
 FREE_TEXT_STEPS = {"reason", "since", "wellbeing_sleep", "wellbeing_appetite", "wellbeing_followup",
                    "greeting_inbound", "anything_else"}
@@ -172,8 +173,12 @@ class CallEngine:
         if r.wellbeing_ok is False:
             name = next((s for s in r.symptoms if s not in RED_FLAG_NAMES), None) or default_name
             self._symptom(name, "wellbeing", text, r.translation_en)
-            self.state["queue"].insert(0, {"step": "wellbeing_followup", "med": None})
-            self._ack(r, fallback=None)
+            if len(text.split()) <= VAGUE_WORDS:
+                # "kharab thi": one gentle follow-up. A detailed answer is never asked again.
+                self.state["queue"].insert(0, {"step": "wellbeing_followup", "med": None})
+                self._ack(r, fallback=None)
+            else:
+                self._ack(r)
         return self._next()
 
     def _on_wellbeing_followup(self, text, r: NLUResult):
