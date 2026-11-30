@@ -1,0 +1,28 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.config import settings
+from app.db import SessionLocal, init_db
+from app.routers import health
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    try:
+        from app.seed import seed
+        with SessionLocal() as db:
+            seed(db)
+    except ImportError:
+        pass
+    yield
+
+
+app = FastAPI(title="Anvaya API", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
+    allow_methods=["*"], allow_headers=["*"],
+)
+app.include_router(health.router)

@@ -1,0 +1,10 @@
+.superpowers/
+.env
+node_modules/
+.next/
+__pycache__/
+.venv/
+*.db
+data/
+.pytest_cache/
+.DS_Store

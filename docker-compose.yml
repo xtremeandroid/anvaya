@@ -1,0 +1,45 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: anvaya
+      POSTGRES_PASSWORD: anvaya
+      POSTGRES_DB: anvaya
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U anvaya"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://anvaya:anvaya@db:5432/anvaya
+      AUDIO_DIR: /app/data/audio
+      CORS_ORIGINS: '["http://localhost:3000","http://127.0.0.1:3000"]'
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - audio:/app/data/audio
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    depends_on:
+      - api
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:
+  audio:
