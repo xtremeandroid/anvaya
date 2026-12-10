@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { getReport, LANG_NAME, type Report } from "@/lib/api";
 import { REASON_LABEL } from "@/components/StatusBadge";
 import Icon from "@/components/Icon";
+import InsightList from "@/components/InsightList";
 
 const fmt = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 const human = (s: string) => s.replace(/_/g, " ");
@@ -85,6 +86,13 @@ export default function ReportPage({ params }: { params: { id: string } }) {
           </table>
         </section>
 
+        {r.insights.length > 0 && (
+          <section className="mt-5">
+            <H2>Patterns for review (last 14 days)</H2>
+            <div className="mt-2"><InsightList items={r.insights} compact /></div>
+          </section>
+        )}
+
         <div className="mt-5 grid grid-cols-2 gap-8">
           <section>
             <H2>Why doses were missed</H2>
@@ -97,6 +105,24 @@ export default function ReportPage({ params }: { params: { id: string } }) {
             )}
             <div className="mt-5"><H2>Well-being</H2></div>
             <p className="mt-1.5">Poor sleep on <b className="tabular-nums">{r.wellbeing.sleep_bad_days}</b> day(s); low appetite on <b className="tabular-nums">{r.wellbeing.appetite_bad_days}</b> day(s).</p>
+            <div className="mt-5"><H2>Pill counts vs reported doses</H2></div>
+            {r.pill_counts.length === 0 ? <p className="mt-1.5 text-zinc-500">No counts taken in this period.</p> : (
+              <table className="mt-1 w-full tabular-nums">
+                <thead className="text-left text-[11px] text-zinc-500">
+                  <tr><th className="font-medium">Date</th><th className="font-medium">Medicine</th>
+                    <th className="text-right font-medium">Expected</th><th className="text-right font-medium">Counted</th></tr>
+                </thead>
+                <tbody>
+                  {r.pill_counts.map((c, i) => (
+                    <tr key={i} className="border-b border-zinc-100 last:border-0">
+                      <td className="py-1">{fmt(c.date)}</td><td>{c.brand}</td>
+                      <td className="text-right">{c.expected}</td>
+                      <td className={`text-right ${c.mismatch ? "font-semibold text-amber-700" : ""}`}>{c.reported}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </section>
           <section>
             <H2>Symptom trends</H2>
@@ -147,7 +173,7 @@ export default function ReportPage({ params }: { params: { id: string } }) {
 
         <footer className="mt-6 border-t border-zinc-200 pt-2 text-[10.5px] leading-relaxed text-zinc-500">
           Self-reported by the patient during short daily voice calls with Anvaya. Not a diagnosis. Anvaya never changes doses;
-          please confirm adherence against pill counts and clinic readings.
+          pill counts are cross-checked against reported doses (a gap of more than 2 is highlighted); please also confirm against clinic readings.
         </footer>
       </main>
     </div>

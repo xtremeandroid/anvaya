@@ -91,6 +91,18 @@ class DoseEvent(Base):
     call_id: Mapped[int | None] = mapped_column(ForeignKey("calls.id"), nullable=True)
 
 
+class StockCheck(Base):
+    """A pill count the patient gave, beside the count expected from the doses they reported as taken."""
+    __tablename__ = "stock_checks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"))
+    medicine_id: Mapped[int] = mapped_column(ForeignKey("medicines.id"))
+    call_id: Mapped[int | None] = mapped_column(ForeignKey("calls.id"), nullable=True)
+    expected: Mapped[int] = mapped_column(Integer)
+    reported: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class Symptom(Base):
     __tablename__ = "symptoms"
     id: Mapped[int] = mapped_column(primary_key=True)

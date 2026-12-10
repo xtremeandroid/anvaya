@@ -89,7 +89,13 @@ export type Report = {
   concerns: { date: string; quote: string | null; quote_en: string | null }[];
   wellbeing: { sleep_bad_days: number; appetite_bad_days: number };
   calls: { scheduled: number; completed: number };
+  insights: Insight[];
+  pill_counts: { date: string; brand: string; expected: number; reported: number; mismatch: "more_left" | "fewer_left" | null }[];
 };
+export type Insight = {
+  kind: string; level: "watch" | "info"; title: string; detail: string; medicine_id: number | null; evidence: string[];
+};
+export const getInsights = (id: number) => j<Insight[]>(`/patients/${id}/insights`);
 
 export const LANG_NAME: Record<string, string> = { hi: "Hindi", ta: "Tamil", mr: "Marathi", en: "English" };
 export const BCP47: Record<string, string> = { hi: "hi-IN", ta: "ta-IN", mr: "mr-IN", en: "en-IN" };
