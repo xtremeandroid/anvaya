@@ -31,6 +31,7 @@ class NLUResult(NLUCore):
     """NLUCore + English fields. During a call these stay empty; translate_later fills quotes afterwards."""
     translation_en: str | None = None
     ack_en: str | None = None
+    source: str | None = None  # "offline" when the keyword classifier answered because no LLM could
 
 
 class MedInfo(BaseModel):

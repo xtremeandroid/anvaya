@@ -51,9 +51,37 @@ def test_failing_model_escalates_then_unclear_if_nobody_understands(models):
     assert r.intent == "unclear" and models.calls == ["openai", "openai", "gemini"]
 
 
-def test_no_models_at_all_is_unclear(monkeypatch):
+def test_no_models_at_all_uses_the_offline_classifier(monkeypatch):
+    """No key / no internet: the call must not stall. The brief's rule: on LLM failure, fall back to a fixed script."""
     monkeypatch.setattr(llm, "usable", lambda: [])
-    assert nlu.classify("haan subah wali le li thi", CTX).intent == "unclear"
+    r = nlu.classify("haan subah wali le li thi", CTX)
+    assert r.intent == "taken" and r.status == "taken" and r.source == "offline"
+
+
+def test_every_model_failing_uses_the_offline_classifier(models):
+    models.openai = ProviderError("down")
+    models.gemini_ = ProviderError("overloaded")
+    r = nlu.classify("nahi li, chakkar aata hai", CTX)
+    assert r.status == "missed" and r.reason == "side_effect" and r.source == "offline"
+    assert models.calls == ["openai", "openai", "gemini"]
+
+
+def test_a_model_saying_unclear_is_not_overridden_by_keywords(models):
+    """Only a failure falls back. A model that answered 'unclear' stands: never guess."""
+    models.openai = {"intent": "unclear", "confidence": 0.2}
+    models.gemini_ = {"intent": "unclear", "confidence": 0.2}
+    r = nlu.classify("haan le li", CTX)
+    assert r.intent == "unclear" and r.source is None
+
+
+def test_offline_still_unclear_when_keywords_cannot_tell(monkeypatch):
+    monkeypatch.setattr(llm, "usable", lambda: [])
+    assert nlu.classify("woh to pata nahi kya hua", CTX).intent == "unclear"
+
+
+def test_empty_text_is_unclear_without_calling_anything(monkeypatch):
+    monkeypatch.setattr(llm, "usable", lambda: [])
+    assert nlu.classify("", CTX).intent == "unclear"
 
 
 def test_unknown_medicine_id_dropped(models):
