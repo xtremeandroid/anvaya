@@ -10,7 +10,8 @@ Anvaya is a voice companion that calls older patients about their medicines, rec
   - `app/engine/templates.py`: every line Anvaya speaks, per language (hi, ta, mr, en).
   - `app/engine/keywords.py`: the fixed red-flag and number rules.
   - `app/engine/offline_nlu.py`: keyword classifier used when no LLM can answer (no key, no internet, all failed).
-  - `app/providers/`: speech-to-text, text-to-speech and LLM providers (Sarvam, OpenAI, Gemini), tried in the order given by `STT_PROVIDERS`, `TTS_PROVIDERS` and `LLM_PROVIDERS`.
+  - `app/providers/`: speech-to-text, text-to-speech and LLM providers (Sarvam, OpenAI, Gemini, and opt-in local Ollama), tried in the order given by `STT_PROVIDERS`, `TTS_PROVIDERS` and `LLM_PROVIDERS`.
+  - `eval/`: the accuracy eval. `nlu_cases.jsonl` is the tuning set, `nlu_heldout.jsonl` the held-out set (**never tune rules against it**), `run_nlu.py` the runner, and `RESULTS.md` the latest numbers.
   - `app/services/`: stock, retries, scheduler, report, today view.
   - `app/routers/`: REST API.
 - `frontend/` Next.js 14 + Tailwind. UI only: phone screen `/call/[id]`, family dashboard `/dashboard`, doctor report `/report/[id]`.
@@ -21,7 +22,8 @@ Anvaya is a voice companion that calls older patients about their medicines, rec
 ```bash
 # backend
 cd backend && uv venv -p 3.12 .venv && uv pip install -p .venv -r requirements.txt
-.venv/bin/pytest -q                      # ~130 tests, <5 s, no API keys or credits used
+.venv/bin/pytest -q                      # ~230 tests, <10 s, no API keys or credits used
+.venv/bin/python -m eval.run_nlu --set heldout   # accuracy eval, offline, free (--llm openai needs --allow-paid)
 .venv/bin/uvicorn app.main:app --reload  # SQLite unless DATABASE_URL is set
 
 # frontend

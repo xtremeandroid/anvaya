@@ -42,7 +42,8 @@ Reset the demo data: `docker compose down -v && docker compose up --build`.
 | `GEMINI_MODEL` | override (default `gemini-3.1-flash-lite`; falls back to other Flash models automatically when one is overloaded) | |
 | `GEMINI_TTS_MODEL` | optional: a Gemini TTS model name, if your key has one. Empty = Anvaya speaks with the browser voice | |
 | `OPENAI_API_KEY` | **OpenAI** (optional, alternative to the above): speech-to-text `gpt-4o-transcribe` (given Anvaya's question as context), voice `gpt-4o-mini-tts`, understanding `gpt-5.4-nano` | https://platform.openai.com/api-keys |
-| `STT_PROVIDERS` / `TTS_PROVIDERS` / `LLM_PROVIDERS` | **Provider switch**, tried in order, comma-separated from `sarvam`, `openai`, `gemini`. Defaults (best per task from real Hindi calls): `sarvam,openai,gemini` / `sarvam,openai,gemini` / `openai,gemini`. Sarvam listens first because it returns nothing on silence/noise — OpenAI transcription invents answers ("Haan, le li") from any prompt context, so it is only a fallback. Sarvam has the most natural Indian voices; OpenAI `gpt-5.4-nano` understands answers, asking the next model when unsure. E.g. `STT_PROVIDERS=openai` to use only OpenAI. A provider without its key is skipped. | |
+| `STT_PROVIDERS` / `TTS_PROVIDERS` / `LLM_PROVIDERS` | **Provider switch**, tried in order, comma-separated from `sarvam`, `openai`, `gemini`. Defaults (best per task from real Hindi calls): `sarvam,openai,gemini` / `sarvam,openai,gemini` / `openai,gemini`. Sarvam listens first because it returns nothing on silence/noise — OpenAI transcription invents answers ("Haan, le li") from any prompt context, so it is only a fallback. Sarvam has the most natural Indian voices; OpenAI `gpt-5.4-nano` understands answers, asking the next model when unsure. E.g. `STT_PROVIDERS=openai` to use only OpenAI. A provider without its key is skipped. `LLM_PROVIDERS` also accepts `ollama`, a local model (no internet, no bill). It is not in the default chain because it scored below the offline classifier (see [backend/eval/RESULTS.md](backend/eval/RESULTS.md)). | |
+| `OLLAMA_URL` / `OLLAMA_MODEL` | only with `ollama` in `LLM_PROVIDERS`: default `http://localhost:11434` / `qwen2.5:7b`. In Docker use `http://host.docker.internal:11434` | https://ollama.com |
 
 Check what is active: `curl localhost:8000/health/providers`. The call screen also shows badges ("Listening: Sarvam AI · Voice: Sarvam AI").
 
@@ -107,9 +108,20 @@ Safety and failure handling built in:
 
 ```bash
 cd backend && uv venv -p 3.12 .venv && uv pip install -p .venv -r requirements.txt
-.venv/bin/pytest -q                                   # ~100 unit tests, <1 s, no API keys or credits used
+.venv/bin/pytest -q                                   # ~230 tests, a few seconds, no API keys or credits used
 .venv/bin/uvicorn app.main:app --reload               # uses SQLite locally unless DATABASE_URL is set
 cd ../frontend && npm install && npm run dev
+```
+
+**Accuracy eval.** 387 written patient answers (Hindi, Hinglish, Tamil, Marathi, English), each with its expected
+reading. A held-out set of 100 is never tuned on. Results and the honest numbers are in
+[backend/eval/RESULTS.md](backend/eval/RESULTS.md).
+
+```bash
+cd backend
+.venv/bin/python -m eval.run_nlu --set heldout --out report.md      # offline keyword classifier, free
+.venv/bin/python -m eval.run_nlu --llm ollama --model qwen2.5:7b    # a local model via Ollama, free
+.venv/bin/python -m eval.run_nlu --llm openai --allow-paid          # spends API credits
 ```
 
 ## Known limitations (prototype)
@@ -118,4 +130,5 @@ cd ../frontend && npm install && npm run dev
 - No login: the dashboard is a single demo family.
 - Turn-based audio (~2–3 s per turn), not streaming.
 - Marathi and English work but are less tested than Hindi and Tamil.
+- Answer understanding is measured on written answers, not on real call audio. Offline (no LLM), the held-out score is 81% correct, 13% re-asked and 6% wrong, with no doses falsely recorded as taken. The cloud models have not been measured on this set yet ([backend/eval/RESULTS.md](backend/eval/RESULTS.md)).
 - Self-reported adherence: mitigated by per-medicine questions and pill-count checks, but should be validated against clinic readings in a pilot.
