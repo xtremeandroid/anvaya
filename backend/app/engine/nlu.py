@@ -1,4 +1,4 @@
-"""classify(): Gemini strict JSON first, keyword classifier on any failure.
+"""classify(): the LLM chain first; the offline keyword classifier only when no LLM answered at all.
 Red-flag detection is always unioned in from keywords — it never depends on the LLM."""
 import logging
 import time
@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from app.config import settings
 from app.engine import keywords as kw
+from app.engine import offline_nlu
 from app.providers import ProviderError, gemini, llm
 from app.schemas import NLUContext, NLUCore, NLUResult
 
@@ -115,7 +116,8 @@ def _verified_symptoms(text: str, r: NLUResult) -> list[str]:
 
 
 def _understand(text: str, ctx: NLUContext) -> NLUResult | None:
-    """Ask the LLMs in order; stop at the first one that understood. Returns the most confident result."""
+    """Ask the LLMs in order; stop at the first one that understood. Returns the most confident result.
+    If no LLM answers at all, the offline keyword classifier does (the brief's "LLM failure" rule)."""
     best: NLUResult | None = None
     if (text or "").strip():
         prompt = _prompt(text, ctx)
@@ -145,6 +147,12 @@ def _understand(text: str, ctx: NLUContext) -> NLUResult | None:
             if r.intent != "unclear" and r.confidence >= UNDERSTOOD:
                 break
             log.info("nlu: %s unsure (%s %.2f), asking next model", name, r.intent, r.confidence)
+        if best is None:
+            # No model answered at all (no key, no internet, all failed or out of time): never stall the call.
+            # A model that answered "unclear" is different and stands (never guess).
+            log.warning("nlu: no LLM answered; using the offline keyword classifier")
+            best = offline_nlu.classify_keywords(text, ctx)
+            best.source = "offline"
     return best
 
 
