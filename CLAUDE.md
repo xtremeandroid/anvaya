@@ -9,6 +9,7 @@ Anvaya is a voice companion that calls older patients about their medicines, rec
   - `app/engine/nlu.py`: an LLM turns one patient answer into strict JSON `{intent, medicine_id, status, reason, symptoms[], value, confidence}`. Nothing else.
   - `app/engine/templates.py`: every line Anvaya speaks, per language (hi, ta, mr, en).
   - `app/engine/keywords.py`: the fixed red-flag and number rules.
+  - `app/engine/offline_nlu.py`: keyword classifier used when no LLM can answer (no key, no internet, all failed).
   - `app/providers/`: speech-to-text, text-to-speech and LLM providers (Sarvam, OpenAI, Gemini), tried in the order given by `STT_PROVIDERS`, `TTS_PROVIDERS` and `LLM_PROVIDERS`.
   - `app/services/`: stock, retries, scheduler, report, today view.
   - `app/routers/`: REST API.
@@ -36,7 +37,7 @@ docker compose up --build
 2. **Never diagnose, change a dose, or tell a patient a symptom is fine.**
 3. **The red-flag check is a fixed rule** (`keywords.py` plus the reading limits). It must not depend on an LLM being up.
 4. **Unsure means "unclear", never a guess.** Below confidence 0.6, re-ask once, then save `unclear` and tell the family.
-5. **Tests never call paid APIs.** The `offline_llm` fixture in `tests/conftest.py` swaps in a keyword stand-in. New behaviour comes with tests.
+5. **Tests never call paid APIs.** The `offline_llm` fixture in `tests/conftest.py` swaps in the offline keyword classifier (`app/engine/offline_nlu.py`). New behaviour comes with tests.
 6. **No secrets or patient audio in git.** The repo is public. `.env`, recordings (`*.wav`, `*.webm`, `*.mp3`, `*.m4a`) and `eval/audio/` are ignored. CI fails if an audio file is committed.
 
 ## How we work

@@ -32,7 +32,7 @@ Reset the demo data: `docker compose down -v && docker compose up --build`.
 
 ## Environment variables
 
-**At least one AI key is required** (`OPENAI_API_KEY` or `GEMINI_API_KEY`): answers are understood only by an LLM.
+**An AI key is strongly recommended** (`OPENAI_API_KEY` or `GEMINI_API_KEY`): answers are understood by an LLM. With no key, no internet, or every model failing, Anvaya falls back to an offline keyword classifier (`app/engine/offline_nlu.py`), so a call never stalls; it understands plain answers (haan / nahi / le li / numbers / common reasons) in all four languages but not free-form ones.
 `SARVAM_API_KEY` is strongly recommended for listening and voice; without it the browser listens and speaks.
 
 | Variable | Used for | Get it |
@@ -48,7 +48,7 @@ Check what is active: `curl localhost:8000/health/providers`. The call screen al
 
 **Fallback chain** (the spec's "STT or LLM failure" rule; order set by the provider switch above — defaults shown):
 - Listening: Sarvam `saaras:v3` (romanized Hindi/Marathi, Tamil script) → Gemini audio → browser speech recognition
-- Understanding: LLM chain (OpenAI → Gemini); if one model is unsure the next is asked, else Anvaya re-asks. A fixed emergency check (red-flag phrases, dangerous sugar/BP readings) runs on every answer regardless.
+- Understanding: LLM chain (OpenAI → Gemini); if one model is unsure the next is asked, else Anvaya re-asks. If no model answers at all (no key, network down, all failed), the offline keyword classifier answers instead. A model that answered "unclear" is never overridden. A fixed emergency check (red-flag phrases, dangerous sugar/BP readings) runs on every answer regardless.
 - Voice: Sarvam `bulbul:v3` (cached per line) → Gemini TTS if `GEMINI_TTS_MODEL` is set → browser speech synthesis
 - The emergency check (red-flag phrases, dangerous sugar/BP readings) is a fixed rule that runs on every answer, so it never depends on an LLM.
 
