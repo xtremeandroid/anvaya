@@ -85,13 +85,21 @@ Safety and failure handling built in:
 - **Noise**: browser noise suppression; a noisy room → "Thoda phone ke paas aaiye".
 - **"Baad mein"** → retry in 30 min. **"Abhi leta hoon"** → re-ask in 20 min. **Unanswered** → retry at +15 and +30 min; 3 misses → family alert.
 - Stock is decremented per dose taken; low stock alerts the family days ahead.
+- **Pill-count cross-check** (the self-report risk): when the patient gives a pill count, it is compared with the count
+  expected from the doses they reported as taken. A gap of more than 2 is recorded and the family is told ("either a
+  refill wasn't recorded, or some doses marked 'taken' were skipped"). Anvaya never questions the patient about it.
+- **Patterns to watch** (dashboard and doctor report, last 14 days, plain rules, no LLM): a medicine repeatedly skipped
+  because of a side effect, the same symptom on 3+ days in a week, a pill count that doesn't match, adherence falling
+  week on week, unanswered calls, one time of day missed far more often, and answers Anvaya couldn't understand.
+  Each one states what was observed and when; none is a diagnosis.
 
 ## Demo script (≈3 minutes)
 
 1. Open **Family dashboard** — Kamla Sharma (Hindi, Indore; son Rohan in Pune) and Lakshmi Iyer (Tamil, Madurai). Note the low-stock Amlodipine and last week's side-effect misses.
 2. Click **📞 Ring now** for Kamla, open **Their phone**, press **Accept**.
-3. Speak: "Haan bolo" → "Haan le li" (Metformin) → "Nahi li" (Amlodipine) → "Chakkar aata hai isse" → "Do din se" → "Haan le li" (Thyroxine) → "Theek" → "Theek" → "Das" → "Haan" → "Haan".
-4. Back on the dashboard: today's statuses, the side-effect reason, updated stock forecast.
+3. Speak: "Haan bolo" → "Haan le li" (Metformin) → "Nahi li" (Amlodipine) → "Chakkar aata hai isse" → "Do din se" → "Haan le li" (Thyroxine) → "Theek" → "Theek" → "Chaar" → "Haan" → "Haan".
+   (Amlodipine has 4 tablets left. Say "Das" instead to show the pill-count check: the family gets "10 left, but 4 expected".)
+4. Back on the dashboard: today's statuses, the side-effect reason, updated stock forecast, and **Patterns to watch** ("Amlodipine skipped 4 times because of dizziness").
 5. On Lakshmi's phone press **Call Anvaya** and say (Tamil) "மூச்சு வாங்குது" → URGENT alert appears on the dashboard within 5 s.
 6. Open **Doctor report** → print.
 
