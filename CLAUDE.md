@@ -41,11 +41,12 @@ docker compose up --build
 
 ## How we work
 
-- One branch per workstream: `ws1-wispr`, `ws2-telephony`, `ws3-eval`, `ws4-depth`, `ws5-polish`. Small PRs into `main`.
-- **Never push to `main`, never merge.** Harsh or Ayush merge.
+- **`harsh/finale` is the base branch for finale work, not `main`.** `main` is what the live site deploys; leave it alone.
+- Branch off `harsh/finale` for each workstream (for example `harsh/ws1-wispr`, `ws3-eval`) and open PRs into `harsh/finale`.
+- **Never push to `main`, never merge into `main`.** Harsh or Ayush decide when `harsh/finale` goes to `main`.
 - PRs that touch `backend/app/engine/` need a review from Ayush.
 - Each PR description says what changed, how it was tested, and includes a screenshot or recording for UI changes.
-- CI (`.github/workflows/ci.yml`) runs the backend tests and the frontend build on every PR.
+- CI (`.github/workflows/ci.yml`) runs the backend tests, the frontend build and the no-audio check on every PR and on every push to `harsh/**` and `ws*` branches.
 
 ## Integration points
 
