@@ -21,13 +21,18 @@ class Settings(BaseSettings):
     openai_tts_model: str = "gpt-4o-mini-tts"
     openai_tts_voice: str = "coral"
     # Which providers to use, tried in order (comma-separated). Switch providers by editing .env only.
-    # Names: sarvam, openai, gemini. A provider without its API key is skipped.
+    # Names: sarvam, openai, gemini (and ollama for LLM). A provider without its API key is skipped.
     # Defaults = best per task from real Hindi calls. STT: Sarvam returns nothing on silence/noise and keeps Roman
     # script; OpenAI transcription invents answers from any prompt context ("Haan, le li" on silence), so it is
     # only a fallback. Voice: Sarvam's Indian voices. Understanding: OpenAI nano, Gemini as fallback.
     stt_providers: str = "sarvam,openai,gemini"
     tts_providers: str = "sarvam,openai,gemini"
     llm_providers: str = "openai,gemini"
+    # Local LLM through Ollama (no internet, no bill). Used only when "ollama" is in LLM_PROVIDERS and the server
+    # answers. On the API container use http://host.docker.internal:11434.
+    ollama_url: str = "http://localhost:11434"
+    ollama_model: str = "qwen2.5:7b"
+    ollama_timeout_s: float = 8.0
     openai_stt_timeout: float = 6.0  # slower than this -> fall back to Sarvam instead of making the patient wait
     audio_dir: str = "./data/audio"
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
