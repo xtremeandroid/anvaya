@@ -10,7 +10,7 @@ from app.schemas import MedInfo, NLUContext, NLUCore
 
 @pytest.fixture(autouse=True)
 def fresh_ping(monkeypatch):
-    monkeypatch.setattr(ollama, "_ping", (0.0, False))
+    monkeypatch.setattr(ollama, "_ping", (float("-inf"), False))
     monkeypatch.setattr(settings, "ollama_model", "qwen2.5:7b")
 
 

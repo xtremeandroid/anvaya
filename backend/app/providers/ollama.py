@@ -12,7 +12,7 @@ from app.providers import ProviderError
 
 log = logging.getLogger("anvaya.ollama")
 _PING_TTL = 30.0
-_ping: tuple[float, bool] = (0.0, False)
+_ping: tuple[float, bool] = (float("-inf"), False)  # never checked (monotonic time can be < 30 s on a fresh machine)
 
 
 def available() -> bool:
