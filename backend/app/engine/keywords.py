@@ -84,10 +84,23 @@ RED_FLAG_PAIRS = {
                        ["khansi", "khaansi", "cough", "thook", "balgam", "khokl", "irum", "இரும"]),
 }
 PAIR_WINDOW = 4
-# The clause ends in a plain "not": "seene mein dard nahi hai", "நெஞ்சு வலி இல்லை", "saans ki takleef nahi".
-# Not "dard nahi ruk raha" (won't stop) or "saans aa nahi rahi" (isn't coming): those stay red flags.
-NEG_TAIL = re.compile(r"(?:^| )(?:nahi|nahin|nai|nhi|illa|illai|இல்லை|இல்ல)"
-                      r"(?: (?:hai|he|hain|ho|hota|hoti|hua|hui|tha|thi|aahe|ahe|bilkul|ho raha|ho rahi))*$")
+# "blood pressure", "blood test", "khoon ki jaanch": not blood in a cough
+BODY_NOT_BEFORE = ("pressure", "test", "sugar", "report", "check", "jaanch", "jach")
+
+
+def _not_body(toks: list[str], end: int) -> bool:
+    """The body word is part of "blood pressure" / "khoon ki jaanch", not a body part."""
+    nxt = toks[end:end + 2]
+    if nxt[:1] == ["ki"]:
+        nxt = nxt[1:]
+    return bool(nxt) and nxt[0].startswith(BODY_NOT_BEFORE)
+
+
+# A plain "not" right after the symptom, ending the clause: "seene mein dard nahi hai", "நெஞ்சு வலி இல்லை",
+# "saans ki takleef nahi". Not "dard nahi ruk raha" (won't stop) or "saans aa nahi rahi" (isn't coming), and not
+# "seene mein dard hai isliye goli nahi", where the "nahi" is about the tablet: those stay red flags.
+NEG_TAIL = re.compile(r"^(?:(?:koi|bilkul|ab|abhi|to|toh|bhi|zara|kuch) )*(?:nahi|nahin|nai|nhi|illa|illai|இல்லை|இல்ல)"
+                      r"(?: (?:hai|he|hain|ho|hota|hoti|hua|hui|tha|thi|aahe|ahe|bilkul|ho raha|ho rahi|raha|rahi|rahe))*$")
 NEG_BEFORE = {"no", "without"}
 NEG_BEFORE_PHRASES = ("dont have", "do not have", "didnt have", "not having", "never had")
 # "Aapki baat samajh nahi aa rahi" means "I can't hear/understand you", not confusion
@@ -110,17 +123,26 @@ def _negated(toks: list[str], start: int, end: int) -> bool:
     return " ".join(toks[max(0, start - 3):start]).endswith(NEG_BEFORE_PHRASES)
 
 
-def _flag_in_clause(toks: list[str], flag: str) -> bool:
+def _flag_spans(toks: list[str], flag: str) -> tuple[list, list]:
+    """(all matches, negated matches) of one red flag in one clause."""
     spans = [s for p in RED_FLAGS[flag] for s in _stem_spans(toks, _norm_word(p))]
     if flag in RED_FLAG_PAIRS:
         body, sym = RED_FLAG_PAIRS[flag]
-        bi = [s for w in body for s in _stem_spans(toks, _norm_word(w))]
+        bi = [s for w in body for s in _stem_spans(toks, _norm_word(w))
+              if not _not_body(toks, s[1])]
         si = [s for w in sym for s in _stem_spans(toks, _norm_word(w))]
         spans += [(min(a[0], b[0]), max(a[1], b[1])) for a in bi for b in si
                   if a != b and abs(a[0] - b[0]) <= PAIR_WINDOW]
     if flag == "confusion" and spans and _has(" ".join(toks), CONFUSION_NOT):
-        return False
-    return any(not _negated(toks, a, b) for a, b in spans)
+        return [], []
+    # A match inside a longer negated one is negated too: "saans lene mein dikkat nahi hai"
+    neg = [sp for sp in spans if _negated(toks, *sp)]
+    return spans, [sp for sp in spans if any(n[0] <= sp[0] < n[1] for n in neg)]
+
+
+def _flag_in_clause(toks: list[str], flag: str) -> bool:
+    spans, neg = _flag_spans(toks, flag)
+    return len(neg) < len(spans)
 
 
 SUGAR_WORDS = ["sugar", "shugar", "glucose", "sakhar", "சுகர்", "சர்க்கரை"]
@@ -164,6 +186,7 @@ NUM_WORDS.update({
 HUNDRED = {"sau", "so", "hundred", "nooru", "நூறு", "shambhar", "shembhar"}
 THOUSAND = {"hazaar", "hazar", "thousand", "aayiram", "ஆயிரம்", "hajar"}
 EN_SKIP = {"do", "so", "na", "don"}
+CONNECTORS = {"and", "aur", "ani", "aani", "um"}
 
 
 ZERO = ["ek bhi nahi", "ek bhi nahin", "ek bhi nai", "ek bhi nahi bachi", "koi nahi bachi", "kuch nahi bacha",
@@ -187,13 +210,15 @@ def _number_groups(t: str, lang: str) -> list[float]:
         if lang == "en" and tok in EN_SKIP:
             close()
             continue
+        if found and tok in CONNECTORS:  # "two hundred and sixty", "ek sau aur bees"
+            continue
         if re.fullmatch(r"\d+(?:\.\d+)?", tok):
             close()
             v = float(tok)
             groups.append(int(v) if v == int(v) else v)
         elif tok in NUM_WORDS:
             v = NUM_WORDS[tok]
-            if found and not (cur >= 20 and cur % 10 == 0 and v < 10) and not (cur % 100 == 0 and cur and v < 100):
+            if found and cur and not (cur >= 20 and cur % 10 == 0 and v < 10) and not (cur % 100 == 0 and cur and v < 100):
                 close()
             cur += v
             found = True
@@ -241,6 +266,13 @@ def number_words(n: int, lang: str) -> str:
 
 
 # --------------------------------------------------------------------------- detectors
+
+def negated_red_flags(text: str) -> set[str]:
+    """Red flags the patient named only to deny them ("seene mein dard nahi hai")."""
+    toks_by_clause = [norm(c).split() for c in clauses(text)]
+    denied = {k for k in RED_FLAGS for toks in toks_by_clause if _flag_spans(toks, k)[1]}
+    return denied - set(detect_red_flags(text))
+
 
 def detect_red_flags(text: str) -> list[str]:
     toks_by_clause = [norm(c).split() for c in clauses(text)]

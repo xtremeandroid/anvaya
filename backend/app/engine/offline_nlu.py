@@ -29,8 +29,8 @@ def _clauses(text: str) -> list[str]:
 
 
 def _untag(c: str) -> str:
-    """Drop the question tag "na" ("li hai na" = "I took it, didn't I"): it is not a "no"."""
-    return re.sub(r"(?<![\w])(hai|hain|tha|thi|li|liya|hoon|hu|leti|leta) na(?![\w])", r"\1", c)
+    """Drop the question tag "na" ("li hai na" = "I took it, didn't I"; "haan na" = "yes, of course"): not a "no"."""
+    return re.sub(r"(?<![\w])(hai|hain|tha|thi|li|liya|hoon|hu|leti|leta|haan|han|haanji|hanji) na(?![\w])", r"\1", c)
 
 
 def _yes_at(c: str, words) -> int:

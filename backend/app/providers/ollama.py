@@ -3,6 +3,7 @@ and no API bill. Select it with LLM_PROVIDERS, e.g. "openai,ollama" (cloud first
 or "ollama" alone. It is used only if the Ollama server answers; otherwise it is skipped like a missing key."""
 import json
 import logging
+import threading
 import time
 
 import httpx
@@ -16,11 +17,22 @@ _ping: tuple[float, bool] = (0.0, False)
 
 
 def available() -> bool:
-    """Cached reachability check, so a stopped server costs one fast ping per 30 s, not one per answer."""
+    """Cached reachability check. The first check waits for the ping; after that a stale answer is returned at
+    once and refreshed in the background, so a patient's turn never waits on it."""
     global _ping
     now = time.monotonic()
     if now - _ping[0] < _PING_TTL:
         return _ping[1]
+    if _ping[0]:
+        _ping = (now, _ping[1])  # one refresh at a time
+        threading.Thread(target=_refresh, daemon=True).start()
+        return _ping[1]
+    return _refresh()
+
+
+def _refresh() -> bool:
+    global _ping
+    now = time.monotonic()
     ok = False
     if settings.ollama_url and settings.ollama_model:
         try:
@@ -55,7 +67,7 @@ def _chat(prompt: str, timeout: float, fmt=None) -> str:
 def generate_json(prompt: str, schema, timeout: float = 10.0, **_) -> dict:
     """Structured output: Ollama constrains decoding to the JSON schema, so a small model can't break the format."""
     try:
-        return json.loads(_chat(prompt, max(timeout, settings.ollama_timeout_s), fmt=schema.model_json_schema()))
+        return json.loads(_chat(prompt, min(timeout, settings.ollama_timeout_s), fmt=schema.model_json_schema()))
     except json.JSONDecodeError as e:
         raise ProviderError(f"ollama bad json: {e}") from e
 

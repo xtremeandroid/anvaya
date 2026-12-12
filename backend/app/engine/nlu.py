@@ -108,7 +108,8 @@ def _verified_symptoms(text: str, r: NLUResult) -> list[str]:
     said = kw.norm(text)
     ev = kw.norm(r.evidence or "")
     llm_ok = len(ev) >= 4 and ev in said
-    kept = [s for s in r.symptoms if s not in EMERGENCY or s in fixed or llm_ok]
+    denied = kw.negated_red_flags(text)  # "seene mein dard nahi hai": the evidence is there, but denied
+    kept = [s for s in r.symptoms if s not in EMERGENCY or s in fixed or (llm_ok and s not in denied)]
     dropped = [s for s in r.symptoms if s not in kept]
     if dropped:
         log.warning("nlu: dropped unverified emergency symptoms %s for %r (evidence %r)", dropped, text, r.evidence)
@@ -135,6 +136,8 @@ def _understand(text: str, ctx: NLUContext) -> NLUResult | None:
                 kw_ = {"model": model} if model else {}
                 # Gemini's API rejects deadlines under 10 s
                 timeout = settings.nlu_timeout_s if name == "openai" else 10.0
+                if name == "ollama":  # local model: only what is left of the budget (it can take 8-10 s)
+                    timeout = max(1.0, settings.nlu_budget_s - (time.monotonic() - started))
                 data = llm.module(name).generate_json(prompt, NLUCore, timeout=timeout, **kw_)
                 if isinstance(data, dict) and data.get("confidence") is None:
                     data["confidence"] = 0.7
