@@ -16,7 +16,7 @@ from app.engine.ack import safe_ack
 from app.engine import keywords as kw
 from app.engine import nlu
 from app.engine import templates as T
-from app.models import Alert, Call, DoseEvent, Medicine, Patient, Symptom
+from app.models import Alert, Call, DoseEvent, Medicine, Patient, StockCheck, Symptom
 from app.schemas import MedInfo, NLUContext, NLUResult, TurnOut
 from app.services import retries, stock
 
@@ -210,7 +210,15 @@ class CallEngine:
             self.state["cur"] = {"step": "stock", "med": med_id}
             return self._ask()
         m = self._med(med_id)
-        m.stock = self.state["pending_number"]
+        expected, reported = m.stock, self.state["pending_number"]
+        # Cross-check the self-report: the count we expect follows the doses they said they took.
+        # Only the family hears about a mismatch; Anvaya never questions the patient about it.
+        self.db.add(StockCheck(patient_id=m.patient_id, medicine_id=m.id, call_id=self.call.id,
+                               expected=expected, reported=reported, created_at=clock.now()))
+        mismatch = stock.count_mismatch(expected, reported)
+        if mismatch:
+            self._alert("normal", "pill_count", stock.mismatch_message(m.brand, expected, reported, mismatch))
+        m.stock = reported
         f = stock.forecast(m)
         self._alert("high" if f["low"] else "normal", "low_stock",
                     f"{m.brand}: {m.stock} tablets left (~{f['days_left']} days). Please arrange a refill.")

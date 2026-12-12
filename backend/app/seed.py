@@ -3,7 +3,8 @@ import random
 from datetime import datetime, time, timedelta
 
 from app import clock
-from app.models import Alert, Call, Caregiver, DoseEvent, Medicine, Patient, Symptom
+from app.models import Alert, Call, Caregiver, DoseEvent, Medicine, Patient, StockCheck, Symptom
+from app.services import stock
 
 
 def _dt(d, hhmm: str, plus_min: int = 0) -> datetime:
@@ -137,6 +138,13 @@ def seed(db) -> None:
     db.add(Alert(patient_id=kamla.id, priority="high", type="low_stock",
                  message="Amlodipine: 4 tablets left (~4 days). Please arrange a refill.",
                  created_at=_dt(today - timedelta(days=1), "08:04")))
+    # Two days ago Kamla counted 44 Metformin; the doses she reported left 38 expected (stock now 44 - 4 doses = 40).
+    k_met = next(m for m in kamla.medicines if m.brand == "Metformin")
+    db.add(StockCheck(patient_id=kamla.id, medicine_id=k_met.id, expected=38, reported=44,
+                      created_at=_dt(today - timedelta(days=2), "08:04")))
+    db.add(Alert(patient_id=kamla.id, priority="normal", type="pill_count",
+                 message=stock.mismatch_message("Metformin", 38, 44, "more_left"),
+                 created_at=_dt(today - timedelta(days=2), "08:04")))
     db.add(Alert(patient_id=kamla.id, priority="normal", type="side_effect",
                  message="Amlodipine missed 3 times this week — patient reports dizziness (\"Chakkar aata hai isse\"). Consider discussing with the doctor.",
                  created_at=_dt(today - timedelta(days=1), "08:05")))

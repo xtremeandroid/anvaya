@@ -3,12 +3,13 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import AlertsInbox, { ago } from "@/components/AlertsInbox";
 import Icon from "@/components/Icon";
+import InsightList from "@/components/InsightList";
 import MedicineEditor from "@/components/MedicineEditor";
 import StatusBadge, { REASON_LABEL } from "@/components/StatusBadge";
 import SymptomTimeline from "@/components/SymptomTimeline";
 import {
-  getAlerts, getCalls, getPatients, getTimeline, LANG_NAME, retryNow, ring,
-  type Alert, type CallRow, type Patient, type TimelineDay,
+  getAlerts, getCalls, getInsights, getPatients, getTimeline, LANG_NAME, retryNow, ring,
+  type Alert, type CallRow, type Insight, type Patient, type TimelineDay,
 } from "@/lib/api";
 
 const WHEN: Record<string, string> = { morning: "Morning", evening: "Evening" };
@@ -38,10 +39,12 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 function PatientCard({ p, tick, onEdit }: { p: Patient; tick: number; onEdit: () => void }) {
   const [timeline, setTimeline] = useState<TimelineDay[]>([]);
   const [calls, setCalls] = useState<CallRow[]>([]);
+  const [insights, setInsights] = useState<Insight[]>([]);
   const [rang, setRang] = useState(false);
   useEffect(() => {
     getTimeline(p.id).then(setTimeline).catch(() => {});
     getCalls(p.id).then(setCalls).catch(() => {});
+    getInsights(p.id).then(setInsights).catch(() => {});
   }, [p.id, tick]);
   const cg = p.caregivers[0];
   const scheduled = calls.filter((c) => c.status === "scheduled");
@@ -106,6 +109,13 @@ function PatientCard({ p, tick, onEdit }: { p: Patient; tick: number; onEdit: ()
           </div>
         </div>
       </div>
+
+      {insights.length > 0 && (
+        <div className="border-b border-zinc-100 px-5 py-4">
+          <SectionTitle>Patterns to watch · last 14 days</SectionTitle>
+          <InsightList items={insights} />
+        </div>
+      )}
 
       <div className="grid lg:grid-cols-2 lg:divide-x lg:divide-zinc-100">
         <div className="space-y-6 px-5 py-5">
@@ -188,6 +198,12 @@ export default function Dashboard() {
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [editing, setEditing] = useState<Patient | null>(null);
   const [tick, setTick] = useState(0);
+  // Set in the browser: the server pre-renders this page once at build time, so a date computed during
+  // render would show the build day forever.
+  const [todayLabel, setTodayLabel] = useState("");
+  useEffect(() => {
+    setTodayLabel(new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" }));
+  }, []);
   const refresh = useCallback(() => {
     getPatients().then(setPatients).catch(() => {});
     getAlerts().then(setAlerts).catch(() => {});
@@ -223,9 +239,7 @@ export default function Dashboard() {
         <header className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">Family dashboard</h1>
-            <p suppressHydrationWarning className="mt-1 text-sm text-zinc-500">
-              {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
-            </p>
+            <p className="mt-1 h-5 text-sm text-zinc-500">{todayLabel}</p>
           </div>
         </header>
 

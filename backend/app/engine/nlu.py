@@ -1,4 +1,4 @@
-"""classify(): Gemini strict JSON first, keyword classifier on any failure.
+"""classify(): the LLM chain first; the offline keyword classifier only when no LLM answered at all.
 Red-flag detection is always unioned in from keywords — it never depends on the LLM."""
 import logging
 import time
@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from app.config import settings
 from app.engine import keywords as kw
+from app.engine import offline_nlu
 from app.providers import ProviderError, gemini, llm
 from app.schemas import NLUContext, NLUCore, NLUResult
 
@@ -107,7 +108,8 @@ def _verified_symptoms(text: str, r: NLUResult) -> list[str]:
     said = kw.norm(text)
     ev = kw.norm(r.evidence or "")
     llm_ok = len(ev) >= 4 and ev in said
-    kept = [s for s in r.symptoms if s not in EMERGENCY or s in fixed or llm_ok]
+    denied = kw.negated_red_flags(text)  # "seene mein dard nahi hai": the evidence is there, but denied
+    kept = [s for s in r.symptoms if s not in EMERGENCY or s in fixed or (llm_ok and s not in denied)]
     dropped = [s for s in r.symptoms if s not in kept]
     if dropped:
         log.warning("nlu: dropped unverified emergency symptoms %s for %r (evidence %r)", dropped, text, r.evidence)
@@ -115,7 +117,8 @@ def _verified_symptoms(text: str, r: NLUResult) -> list[str]:
 
 
 def _understand(text: str, ctx: NLUContext) -> NLUResult | None:
-    """Ask the LLMs in order; stop at the first one that understood. Returns the most confident result."""
+    """Ask the LLMs in order; stop at the first one that understood. Returns the most confident result.
+    If no LLM answers at all, the offline keyword classifier does (the brief's "LLM failure" rule)."""
     best: NLUResult | None = None
     if (text or "").strip():
         prompt = _prompt(text, ctx)
@@ -133,6 +136,8 @@ def _understand(text: str, ctx: NLUContext) -> NLUResult | None:
                 kw_ = {"model": model} if model else {}
                 # Gemini's API rejects deadlines under 10 s
                 timeout = settings.nlu_timeout_s if name == "openai" else 10.0
+                if name == "ollama":  # local model: only what is left of the budget (it can take 8-10 s)
+                    timeout = max(1.0, settings.nlu_budget_s - (time.monotonic() - started))
                 data = llm.module(name).generate_json(prompt, NLUCore, timeout=timeout, **kw_)
                 if isinstance(data, dict) and data.get("confidence") is None:
                     data["confidence"] = 0.7
@@ -145,6 +150,12 @@ def _understand(text: str, ctx: NLUContext) -> NLUResult | None:
             if r.intent != "unclear" and r.confidence >= UNDERSTOOD:
                 break
             log.info("nlu: %s unsure (%s %.2f), asking next model", name, r.intent, r.confidence)
+        if best is None:
+            # No model answered at all (no key, no internet, all failed or out of time): never stall the call.
+            # A model that answered "unclear" is different and stands (never guess).
+            log.warning("nlu: no LLM answered; using the offline keyword classifier")
+            best = offline_nlu.classify_keywords(text, ctx)
+            best.source = "offline"
     return best
 
 
